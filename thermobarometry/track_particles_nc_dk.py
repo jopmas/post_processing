@@ -115,7 +115,7 @@ h_air = 40.0e3
 # search_thickness = 12.0e3
 # search_thickness = 15.0e3
 #for Claudio
-search_thickness = 50.0e3
+search_thickness = 80.0e3
 # search_thickness = 35.0e3
 
 # x_begin = 0.0e3
@@ -123,8 +123,8 @@ search_thickness = 50.0e3
 # x_begin = 700.0e3
 # x_end = 1400.0e3
 
-x_begin = 500.0e3
-x_end = 1600.0e3
+x_begin = 400.0e3
+x_end = 1400.0e3
 
 # x_begin = 600.0e3
 # x_end = 1400.0e3
