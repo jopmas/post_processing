@@ -512,12 +512,11 @@ lithology_colors = 'auto' #any number of layers: colors from the names of the la
 
 colors = list(get_lithology_colors(model_path, lithology_colors))
 
-#All the layers of lithospheric mantle (upper and lower cratonic keels) get the color of the non cratonic lithospheric mantle
+#The lower cratonic lithospheric mantle gets the color of the upper cratonic lithospheric mantle (the cratonic keels
+#in one color, lighter than the non cratonic lithospheric mantle, which keeps its own color)
 same_color_mantle_lithosphere = True
-if(same_color_mantle_lithosphere and double_keel and 0 <= mantle_lithosphere_code < len(colors)):
-    for code in (lower_craton_code, upper_craton_code):
-        if(0 <= code < len(colors)):
-            colors[code] = colors[mantle_lithosphere_code]
+if(same_color_mantle_lithosphere and double_keel and 0 <= upper_craton_code < len(colors) and 0 <= lower_craton_code < len(colors)):
+    colors[lower_craton_code] = colors[upper_craton_code]
 
 #Creating a custom colormap according to the list of colors defined above.
 # This colormap will be used to plot the lithology mesh, where each lithology code is represented by a specific color.

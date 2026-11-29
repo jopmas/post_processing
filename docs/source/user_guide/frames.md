@@ -22,7 +22,7 @@ Input files: `strain.nc`, `lithology.nc`, `temperature.nc`, `density.nc` and `_t
 | Variable | Meaning |
 | --- | --- |
 | `double_keel` | Layer codes and colors of the double keel model (11 layers) or of the homogeneous model (9). |
-| `same_color_mantle_lithosphere` | Double keel models: the upper and lower cratonic lithospheric mantle get the color of the non-cratonic lithospheric mantle, and the layers legend has one entry `Cratonic lith. mantle` (with the properties of the upper layer) besides `Non-cratonic lith. mantle` (`True`, default), or each layer keeps its color and its own entry (`False`). |
+| `same_color_mantle_lithosphere` | Double keel models: the lower cratonic lithospheric mantle gets the color of the upper cratonic lithospheric mantle (lighter than the non-cratonic lithospheric mantle, which keeps its color), and the layers legend has one entry `Cratonic lith. mantle` (with the properties of the upper layer) besides `Non-cratonic lith. mantle` (`True`, default), or each layer keeps its color and its own entry (`False`). |
 | `start`, `end`, `step` | Time indices of the frames (`step = 4`: one frame every 4 steps). |
 | `strain_vmin`, `strain_vmax`, `strain_alpha` | Strain shading (log10). |
 | `plot_colorbar` | Plot the lithology/strain legend. |
