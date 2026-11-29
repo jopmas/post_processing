@@ -510,7 +510,14 @@ color_ast = (207./cr,226./cr,205./cr)
 lithology_colors = 'auto' #any number of layers: colors from the names of the layers (infos_*.txt), see get_lithology_colors
 # lithology_colors = 'double_keel'
 
-colors = get_lithology_colors(model_path, lithology_colors)
+colors = list(get_lithology_colors(model_path, lithology_colors))
+
+#All the layers of lithospheric mantle (upper and lower cratonic keels) get the color of the non cratonic lithospheric mantle
+same_color_mantle_lithosphere = True
+if(same_color_mantle_lithosphere and double_keel and 0 <= mantle_lithosphere_code < len(colors)):
+    for code in (lower_craton_code, upper_craton_code):
+        if(0 <= code < len(colors)):
+            colors[code] = colors[mantle_lithosphere_code]
 
 #Creating a custom colormap according to the list of colors defined above.
 # This colormap will be used to plot the lithology mesh, where each lithology code is represented by a specific color.
@@ -522,6 +529,19 @@ cmap = ListedColormap(colors)
 #layer; thickness=True adds the initial thickness); the frames get the height of the legend besides their height
 fig_width = 12 #inches
 layers_legend = get_layers_legend(model_path, colors, thickness=False)
+
+#With the same color, the upper and lower cratonic lithospheric mantle behave as one layer: a single legend entry
+#'Cratonic lith. mantle' (the properties of the upper one) besides the 'Non-cratonic lith. mantle'
+if(same_color_mantle_lithosphere and double_keel):
+    cratonic = [k for k, handle in enumerate(layers_legend)
+                if 'cratonic' in handle.get_label().split('\n')[0].lower()
+                and 'non' not in handle.get_label().split('\n')[0].lower()]
+    if(len(cratonic) > 1):
+        cratonic_properties = [layers_legend[k].get_label().split('\n')[1:] for k in cratonic]
+        if(any(p != cratonic_properties[0] for p in cratonic_properties)):
+            print("WARNING: the cratonic lithospheric mantle layers have different properties; the legend shows the properties of the upper one.")
+        layers_legend[cratonic[0]].set_label('\n'.join(['Cratonic lith. mantle'] + cratonic_properties[0]))
+        layers_legend = [handle for k, handle in enumerate(layers_legend) if k not in cratonic[1:]]
 layers_legend_ncol, layers_legend_height = layers_legend_layout(layers_legend, fig_width)
 np.seterr(divide='ignore')
 
