@@ -133,6 +133,10 @@ x_end = 1400.0e3
 # x_begin = 750.0e3
 # x_end = 1150.0e3
 
+#Optional command line arguments [km]: python track_particles_nc_dk.py x_begin x_end search_thickness
+if(len(sys.argv) == 4):
+    x_begin, x_end, search_thickness = [float(arg)*1.0e3 for arg in sys.argv[1:4]]
+
 # double_keel = False
 double_keel = True
 
