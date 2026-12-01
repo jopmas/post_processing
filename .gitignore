@@ -20,3 +20,8 @@ infos_track_*.txt
 # Sphinx documentation (created by make html)
 docs/build/
 docs/source/generated/
+
+# PDFs built from the sources (handbooks, reports): build them on each machine, so that a pull never conflicts on them.
+# The flowchart is a figure of the manuscript (included by seismic_methods.tex), so it stays in git.
+*.pdf
+!docs/manuscript/seismic_flowchart.pdf
