@@ -322,6 +322,7 @@ if(args.xlims is not None):
     xlims = list(args.xlims)
 if(args.ylims is not None):
     ylims = list(args.ylims)
+    ylims_surface = list(args.ylims)
 print(f"xlims: {xlims} km, ylims: {ylims} km")
 
 def frame_prefix(prop):
