@@ -142,10 +142,13 @@ def remove(nc_path):
 
 
 def matches_existing(nc_path, zarr_path):
-    '''True if the store has the variables of the .nc file with the same values (decoded; types can differ, e.g. the
-    time in float32 in the stores of Mandyoc and in float64 in the .nc)'''
+    '''True if the store has the variables of the .nc file with the same raw values (types can differ, e.g. the time
+    in float32 in the stores of Mandyoc and in float64 in the .nc, up to the float32 rounding)'''
     try:
-        with xr.open_dataset(nc_path, engine=engine_of(nc_path), chunks={}) as ds, xr.open_zarr(zarr_path) as dz:
+        #raw values (the stores of Mandyoc have no _FillValue)
+        raw = dict(mask_and_scale=False, decode_times=False, decode_timedelta=False)
+        with xr.open_dataset(nc_path, engine=engine_of(nc_path), chunks={}, **raw) as ds, \
+             xr.open_zarr(zarr_path, **raw) as dz:
             for name in ds.variables:
                 if name not in dz.variables or ds[name].shape != dz[name].shape:
                     return False
@@ -154,10 +157,16 @@ def matches_existing(nc_path, zarr_path):
                 for i in range(0, a.shape[0] if a.ndim else 1, step):
                     va = np.asarray(a[i:i + step].values if a.ndim else a.values)
                     vb = np.asarray(b[i:i + step].values if b.ndim else b.values)
-                    if va.dtype != vb.dtype and va.dtype.kind == 'f' and vb.dtype.kind == 'f':
+                    if va.dtype.kind == 'f' and np.isnan(va).any():
+                        #NaN in the .nc of zarr2netcdf.py where the store of Mandyoc has -999 (particles that do not
+                        #exist in the step)
+                        va = np.where(np.isnan(va) & (vb == -999), vb, va)
+                    if va.dtype.kind == 'f' and vb.dtype.kind == 'f':
                         va = va.astype(np.result_type(va, vb))
                         vb = vb.astype(np.result_type(va, vb))
-                        if not np.allclose(va, vb, rtol=1e-6, atol=0, equal_nan=True):
+                        #float32 rounding (e.g. time in float32 in the stores): relative to the largest value
+                        scale = float(np.nanmax(np.abs(vb))) if np.isfinite(vb).any() else 0.0
+                        if not np.allclose(va, vb, rtol=1e-6, atol=1e-6 * scale, equal_nan=True):
                             return False
                     elif not np.array_equal(va, vb, equal_nan=va.dtype.kind == 'f'):
                         return False
