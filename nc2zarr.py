@@ -81,9 +81,15 @@ def encoding_of(ds):
     return encoding
 
 
+def engine_of(path):
+    '''h5netcdf for NetCDF4 (HDF5) files, scipy for NetCDF3 files (e.g. _output_*.nc of the old python scripts)'''
+    with open(path, 'rb') as f:
+        return 'scipy' if f.read(3) == b'CDF' else 'h5netcdf'
+
+
 def open_raw(path):
     '''Dataset of a .nc file without decoding (values as stored)'''
-    return xr.open_dataset(path, engine='h5netcdf', mask_and_scale=False, decode_times=False,
+    return xr.open_dataset(path, engine=engine_of(path), mask_and_scale=False, decode_times=False,
                            decode_timedelta=False, decode_coords=False, chunks={})
 
 
@@ -139,7 +145,7 @@ def matches_existing(nc_path, zarr_path):
     '''True if the store has the variables of the .nc file with the same values (decoded; types can differ, e.g. the
     time in float32 in the stores of Mandyoc and in float64 in the .nc)'''
     try:
-        with xr.open_dataset(nc_path, engine='h5netcdf', chunks={}) as ds, xr.open_zarr(zarr_path) as dz:
+        with xr.open_dataset(nc_path, engine=engine_of(nc_path), chunks={}) as ds, xr.open_zarr(zarr_path) as dz:
             for name in ds.variables:
                 if name not in dz.variables or ds[name].shape != dz[name].shape:
                     return False
