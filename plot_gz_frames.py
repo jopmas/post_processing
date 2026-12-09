@@ -1,8 +1,9 @@
 ########################################################################
 # BEFORE RUNNING THIS SCRIPT:                                          #
-#  - CREATE THE .nc FILES WITH tapioca's meshes2netcdf.jl              #
-#  - CREATE _gz_evolution.nc WITH gz_evolution.py                      #
-#  - RUN THIS SCRIPT IN THE SAME FOLDER WHERE THE .nc FILES ARE        #
+#  - CREATE THE .nc FILES WITH tapioca's meshes2netcdf.jl AND CONVERT  #
+#    THEM TO .zarr WITH nc2zarr.py                                     #
+#  - CREATE _gz_evolution.zarr WITH gz_evolution.py                      #
+#  - RUN THIS SCRIPT IN THE SAME FOLDER WHERE THE .zarr STORES ARE     #
 #                                                                      #
 # Frames of the g_z profile, the topography and the lithology, strain  #
 # and isotherms (as in frames_generator.py), and the video. The frames #
@@ -25,7 +26,7 @@ from matplotlib.colors import ListedColormap
 matplotlib.use('agg')
 
 sys.path.append(os.path.dirname(os.path.abspath(__file__))) # post_processing folder, with functions/mandyocIO.py
-from functions.mandyocIO import plot_lithology_legend, get_lithology_colors
+from functions.mandyocIO import plot_lithology_legend, get_lithology_colors, open_tapioca
 
 model_path = os.getcwd() # Get local file
 model_name = model_path.split('/')[-1]
@@ -46,7 +47,7 @@ topo_step = 1.0 #km, the same for the topography
 
 isotherms = [550, 700, 800, 1300] #oC
 
-stride = 1 #uses one of each stride time steps of _gz_evolution.nc
+stride = 1 #uses one of each stride time steps of _gz_evolution.zarr
 
 make_videos = True
 fps = 12 #frames per second of the video
@@ -68,7 +69,7 @@ color_ast = (207./cr,226./cr,205./cr)
 ###########################################################################
 
 #tapioca files: data (time, z, x), x from 0 to Lx and z from -Lz to 0 [m]
-with xr.open_dataset(f"{model_path}/strain.nc", engine="h5netcdf") as mesh:
+with open_tapioca(model_path, "strain") as mesh:
     Nx = int(mesh.sizes["x"])
     Nz = int(mesh.sizes["z"])
     Lx = float(mesh.x.values[-1] - mesh.x.values[0])
@@ -85,8 +86,8 @@ if(xlims is None):
 if(ylims is None):
     ylims = [-Lz/1000+40, 40]
 
-#Reading _gz_evolution.nc before the parallel part
-with xr.open_dataset(f"{model_path}/_gz_evolution.nc", engine="h5netcdf") as gz_dataset:
+#Reading _gz_evolution.zarr before the parallel part
+with open_tapioca(model_path, "_gz_evolution") as gz_dataset:
     gz = gz_dataset.gz.values
     x_gz = gz_dataset.x.values/1000.0
     times_gz = gz_dataset.time.values
@@ -104,10 +105,10 @@ topo_ylims = [np.floor((surface_sunk.min() - sea_level)/topo_step)*topo_step, np
 cond_inner = (x_gz >= x_gz[0] + 100.0) & (x_gz <= x_gz[-1] - 100.0)
 gz_ylims = [np.floor(gz[:, cond_inner].min()/gz_step)*gz_step, np.ceil(gz[:, cond_inner].max()/gz_step)*gz_step]
 
-#index of each step of _gz_evolution.nc inside the mesh files
+#index of each step of _gz_evolution.zarr inside the mesh files
 idx_mesh = np.searchsorted(steps_mesh, steps_gz)
 if(np.any(idx_mesh >= steps_mesh.size) or not np.array_equal(steps_mesh[np.minimum(idx_mesh, steps_mesh.size-1)], steps_gz)):
-    raise ValueError("_gz_evolution.nc has steps that are not in the mesh files.")
+    raise ValueError("_gz_evolution.zarr has steps that are not in the mesh files.")
 
 idx_frames = np.arange(0, steps_gz.size, stride)
 n_frames = idx_frames.size
@@ -127,13 +128,13 @@ sys.stdout.flush() #otherwise, when the output goes to a file, each forked proce
 
 with pymp.Parallel() as p:
     #Opening the files inside the parallel region: each process has its own handles
-    lithology = xr.open_dataset("lithology.nc", cache=False, engine="h5netcdf")["lithology"]
-    strain = xr.open_dataset("strain.nc", cache=False, engine="h5netcdf")["strain"]
-    temperature = xr.open_dataset("temperature.nc", cache=False, engine="h5netcdf")["temperature"]
-    density = xr.open_dataset("density.nc", cache=False, engine="h5netcdf")["density"] #used to remove the values in the air
+    lithology = open_tapioca(model_path, "lithology", cache=False)["lithology"]
+    strain = open_tapioca(model_path, "strain", cache=False)["strain"]
+    temperature = open_tapioca(model_path, "temperature", cache=False)["temperature"]
+    density = open_tapioca(model_path, "density", cache=False)["density"] #used to remove the values in the air
 
     for frame in p.range(0, n_frames):
-        k = idx_frames[frame] #index in _gz_evolution.nc
+        k = idx_frames[frame] #index in _gz_evolution.zarr
         i = idx_mesh[k] #index in the mesh files
 
         fig, (ax_gz, ax_topo, ax_litho) = plt.subplots(3, 1, figsize=(12, 7.5), sharex=True, height_ratios=[1, 0.7, 1.4], constrained_layout=True)

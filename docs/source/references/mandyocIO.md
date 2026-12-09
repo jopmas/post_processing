@@ -1,6 +1,6 @@
 # `functions/mandyocIO.py`
 
-Plotting functions used by the scripts and the notebook. The fields come from the tapioca `.nc` files (see
+Plotting functions used by the scripts and the notebook. The fields come from the `.zarr` stores of the tapioca files (see
 [Data format](data_format.md)).
 
 ## Colors of the lithology
@@ -17,7 +17,7 @@ layer code (order of the layers in `interfaces.txt`, 0 = bottom layer) of each m
 | `'svg_accordion'` | asthenosphere, lower craton, upper craton, lithospheric mantle, seed, lower crust, upper crust, decolement, sediments, air |
 
 `get_lithology_colors(model_path, lithology_colors='auto')` returns the colors of a key, of a list, or, with
-`'auto'`, for any number of layers, of the first of these sources that fits the number of layers in `lithology.nc`:
+`'auto'`, for any number of layers, of the first of these sources that fits the number of layers in `lithology.zarr`:
 
 1. The names of the layers in `infos_*.txt`, written by tapioca: the crust and mantle layers get the standard colors
    of `LAYER_NAME_COLORS` (the same as the other scenarios); the other layers (basalt, decolement, water, ...) the
@@ -44,9 +44,11 @@ them it stops with a message. `plot_property`, `plot_snapshots.py` and `frames_g
 
 ## Reading the tapioca files
 
-- `read_tapioca_datasets(model_path, variables)`: merged dataset of the `.nc` files of `variables` (`melt`,
-  `incremental_melt` and `radiogenic_heat` are read from `Phi.nc`, `dPhi.nc` and `heat.nc`).
-- `read_params(model_path)`: `Nx, Nz, Lx, Lz` from `temperature.nc`.
+- `open_tapioca(model_path, name)`: dataset of `<name>.zarr` (`<name>.nc` if there is no store); `tapioca_path` and
+  `tapioca_exists` give its path and whether it exists. `write_zarr(dataset, path)` writes the outputs of the scripts.
+- `read_tapioca_datasets(model_path, variables)`: merged dataset of the stores of `variables` (`melt`,
+  `incremental_melt` and `radiogenic_heat` are read from `Phi.zarr`, `dPhi.zarr` and `heat.zarr`).
+- `read_params(model_path)`: `Nx, Nz, Lx, Lz` from `temperature.zarr`.
 - `read_times_steps(model_path)`: times [Myr] and steps.
 - `read_lithology(model_path, step)`: layer codes of a step, `(Nzl, Nxl)` array (5 times finer mesh, first row at
   the bottom).
@@ -54,7 +56,7 @@ them it stops with a message. `plot_property`, `plot_snapshots.py` and `frames_g
 ## Crust
 
 - `measure_crust_from_lithology(model_path, step, crust_codes)`: top, base and thickness [km] of the crust in each
-  column of the mesh, counting the cells of `crust_codes` in `lithology.nc` (each cell has `dz/5`).
+  column of the mesh, counting the cells of `crust_codes` in `lithology.zarr` (each cell has `dz/5`).
 - `measure_crustal_thickness(model_path, step, Nx, Nz, Lx, Lz, x_begin, x_end, crust_codes)`: maximum thickness
   between `x_begin` and `x_end`.
 - `measure_margins_width(model_path, step, Nx, Nz, Lx, Lz, xl_begin, xl_end, xr_begin, xr_end, crust_codes)`:
@@ -86,15 +88,15 @@ Colorbar of `im` (output of `imshow`, `contourf`, ...) inside `ax`. Returns the 
 
 ### `plot_property(dataset, prop, xlims, ylims, model_path, fig, ax, ...)`
 
-Plots a field of one time step (`dataset` with the variables needed, e.g. merged from `strain.nc`, `density.nc`,
-`temperature.nc`), with isotherms and the topography filled in white:
+Plots a field of one time step (`dataset` with the variables needed, e.g. merged from `strain.zarr`, `density.zarr`,
+`temperature.zarr`), with isotherms and the topography filled in white:
 
-- `prop`: `lithology` (`lithology.nc` + strain shading), `density`, `temperature`, `temperature_anomaly`, `pressure`,
+- `prop`: `lithology` (`lithology.zarr` + strain shading), `density`, `temperature`, `temperature_anomaly`, `pressure`,
   `strain`, `strain_rate`, `viscosity`, `radiogenic_heat` or `surface`.
 - `plot_melt`: melt from `Phi` and `dPhi` in `dataset`.
-- `topo_from_density`: topography from the density field (`True`) or from `surface.nc` in `model_path`.
-- `plot_particles`: particles of the step from `particles_trajectories.nc` in `model_path`.
-- `lithology_colors`: colors of the layer codes for `lithology` (`lithology.nc` in `model_path`): a key of
+- `topo_from_density`: topography from the density field (`True`) or from `surface.zarr` in `model_path`.
+- `plot_particles`: particles of the step from `particles_trajectories.zarr` in `model_path`.
+- `lithology_colors`: colors of the layer codes for `lithology` (`lithology.zarr` in `model_path`): a key of
   `LITHOLOGY_COLORS` or a list with one color per code. The legend shows the different colors, without the air.
 - `label_isotherms`: write the temperature of the isotherms.
 - `bbox_to_anchor`: the legend of `lithology` has its lower right corner at the lower right corner of this box
@@ -104,7 +106,7 @@ The colorbars use `add_colorbar` and the legend uses `plot_lithology_legend`.
 
 ## Tracked particles
 
-They read `_track_xzPT_all_steps.nc` (`trackdataset`) and plot the time index `i`:
+They read `_track_xzPT_all_steps.zarr` (`trackdataset`) and plot the time index `i`:
 
 - `plot_tracked_particles(trackdataset, ax, i, ...)` and `plot_ptt_paths_three_particles(trackdataset, ax, i, current_time, ...)`:
   the coldest, the hottest and an intermediate particle of the lithospheric mantle.

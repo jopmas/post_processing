@@ -1,19 +1,20 @@
 ########################################################################
 # BEFORE RUNNING THIS SCRIPT:                                          #
-#  - CREATE THE .nc FILES WITH tapioca's meshes2netcdf.jl              #
-#    (density.nc, temperature.nc, surface.nc)                          #
-#  - RUN THIS SCRIPT IN THE SAME FOLDER WHERE THE .nc FILES ARE        #
+#  - CREATE THE .nc FILES WITH tapioca's meshes2netcdf.jl AND CONVERT  #
+#    THEM TO .zarr WITH nc2zarr.py                                     #
+#    (density.zarr, temperature.zarr, surface.zarr)                          #
+#  - RUN THIS SCRIPT IN THE SAME FOLDER WHERE THE .zarr STORES ARE     #
 #                                                                      #
 # Forward models the vertical component of gravity (g_z) of the        #
 # effective density in each time step with harmonica.prism_gravity and #
-# writes _gz_evolution.nc, with g_z (time, x) in mGal.                 #
+# writes _gz_evolution.zarr, with g_z (time, x) in mGal.                 #
 #                                                                      #
 # - Far field: found by find_far_field (functions/mandyocIO.py) or     #
 #   chosen with x_far_begin and x_far_end.                             #
 # - Reference: median, in each depth, of the far-field columns in the  #
 #   same time step, without water and without mass above the sea       #
 #   level. g_z is zero in the far field.                               #
-# - Surface: the top of the rock follows surface.nc inside the cells.  #
+# - Surface: the top of the rock follows surface.zarr inside the cells.  #
 # - Water (post-processing): fills the columns below the sea level,    #
 #   which sink by Airy isostasy, so the mass of each column does not   #
 #   change.                                                            #
@@ -31,7 +32,7 @@
 # not valid for other scenarios.                                          #
 #                                                                         #
 # Effective density                                                       #
-#  density.nc has only the density of the layers, without the thermal     #
+#  density.zarr has only the density of the layers, without the thermal     #
 #  effect: rho_eff = rho*(1 - alpha*T). Only the contrasts matter, so the #
 #  temperature of reference (0 oC) has little effect.                     #
 #                                                                         #
@@ -93,7 +94,7 @@
 #  The nodes around the surface mix rock and air, and a mask on the nodes #
 #  leaves noise of up to about 1000 kg/m3 in one row, which changes g_z   #
 #  by up to about 25 mGal. So the rock is extended up to the surface, and #
-#  each cell gets the fraction of rock, water and air from surface.nc.    #
+#  each cell gets the fraction of rock, water and air from surface.zarr.    #
 #                                                                         #
 # Water with Airy isostasy                                                #
 #  The model has air, not water, above the basin, so its surface is in    #
@@ -132,7 +133,7 @@ multiprocessing.set_start_method('fork') #needed to run pymp in macOS arm archit
 import pymp
 
 sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))) # post_processing folder (parent of seismic/), with functions/mandyocIO.py
-from functions.mandyocIO import find_far_field
+from functions.mandyocIO import find_far_field, open_tapioca, write_zarr
 
 model_path = os.getcwd() # Get local file
 model_name = model_path.split('/')[-1]
@@ -204,20 +205,20 @@ def cut_reference(reference, z_water):
 ###########################################################################
 
 #tapioca files: data (time, z, x), x from 0 to Lx and z from -Lz to 0 [m]
-with xr.open_dataset(f"{model_path}/density.nc", engine="h5netcdf") as mesh:
+with open_tapioca(model_path, "density") as mesh:
     x = mesh.x.values.astype(float)
     z = mesh.z.values.astype(float)
     time_mesh = mesh.time.values.astype(float)
     step_mesh = mesh.step.values
 
-#surface.nc has its own x, with more points than the mesh
-with xr.open_dataset(f"{model_path}/surface.nc", engine="h5netcdf") as surface_dataset:
+#surface.zarr has its own x, with more points than the mesh
+with open_tapioca(model_path, "surface") as surface_dataset:
     surface_x = surface_dataset.x.values.astype(float)
     surface_step = surface_dataset.step.values
     surface_all = surface_dataset.surface.values.astype(float)
 
 if(not np.array_equal(surface_step, step_mesh)):
-    raise ValueError("The steps of surface.nc and density.nc are different.")
+    raise ValueError("The steps of surface.zarr and density.zarr are different.")
 
 Nx = x.size
 Nz = z.size
@@ -332,8 +333,8 @@ sys.stdout.flush() #otherwise, when the output goes to a file, each forked proce
 
 with pymp.Parallel() as p:
     #Opening the files inside the parallel region: each process has its own handles
-    density = xr.open_dataset("density.nc", cache=False, engine="h5netcdf")["density"]
-    temperature = xr.open_dataset("temperature.nc", cache=False, engine="h5netcdf")["temperature"]
+    density = open_tapioca(model_path, "density", cache=False)["density"]
+    temperature = open_tapioca(model_path, "temperature", cache=False)["temperature"]
 
     for it in p.range(0, n_times):
         i = idx_times[it]
@@ -395,7 +396,7 @@ ds = xr.Dataset(
     },
 )
 
-ds.to_netcdf(f"{model_path}/_gz_evolution.nc", engine="h5netcdf")
+write_zarr(ds, f"{model_path}/_gz_evolution.zarr")
 
 print(f"gz min/max: {np.min(gz):.2f}/{np.max(gz):.2f} mGal")
-print("_gz_evolution.nc written")
+print("_gz_evolution.zarr written")

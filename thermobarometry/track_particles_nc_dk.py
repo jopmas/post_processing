@@ -1,17 +1,18 @@
 ########################################################################
 # BEFORE RUNNING THIS SCRIPT:                                          #
-#  - CREATE THE .nc FILES WITH tapioca's meshes2netcdf.jl              #
-#    (temperature.nc, pressure.nc, ...)                                #
-#  - CREATE particles_trajectories.nc WITH tapioca's                   #
+#  - CREATE THE .nc FILES WITH tapioca's meshes2netcdf.jl AND CONVERT  #
+#    THEM TO .zarr WITH nc2zarr.py                                     #
+#    (temperature.zarr, pressure.zarr, ...)                                #
+#  - CREATE particles_trajectories.zarr WITH tapioca's                   #
 #    particles2netcdf.jl                                               #
-#  - RUN THIS SCRIPT IN THE SAME FOLDER WHERE THE .nc FILES ARE        #
+#  - RUN THIS SCRIPT IN THE SAME FOLDER WHERE THE .zarr STORES ARE     #
 #                                                                      #
 # Double keel models. Same selection and output as                     #
 # track_particles_parallel_dk.py, but reads the particles from         #
-# particles_trajectories.nc instead of the steps/step*.txt files.      #
-# The output (_track_xzPT_all_steps.nc) has the same structure.        #
+# particles_trajectories.zarr instead of the steps/step*.txt files.      #
+# The output (_track_xzPT_all_steps.zarr) has the same structure.        #
 #                                                                      #
-# particles_trajectories.nc only has the particles that exist in its   #
+# particles_trajectories.zarr only has the particles that exist in its   #
 # reference time step: create it with the final step of the tracking   #
 # (step_final below) as reference to select all particles there.       #
 ########################################################################
@@ -26,14 +27,14 @@ multiprocessing.set_start_method('fork') #needed to run pymp in mac
 import pymp
 
 sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))) # post_processing folder, with functions/mandyocIO.py
-from functions.mandyocIO import get_layer_codes
+from functions.mandyocIO import get_layer_codes, open_tapioca, write_zarr
 
 model_path = os.getcwd()
 
 #reading datasets created by tapioca
-Tdataset = xr.open_dataset(f"{model_path}/temperature.nc") #temperature (time, z, x)
-Pdataset = xr.open_dataset(f"{model_path}/pressure.nc") #pressure (time, z, x)
-Sdataset = xr.open_dataset(f"{model_path}/particles_trajectories.nc") #particles x, z, lithology (time, id)
+Tdataset = open_tapioca(model_path, "temperature") #temperature (time, z, x)
+Pdataset = open_tapioca(model_path, "pressure") #pressure (time, z, x)
+Sdataset = open_tapioca(model_path, "particles_trajectories") #particles x, z, lithology (time, id)
 
 #getting the dimensions (tapioca: x from 0 to Lx and z from -Lz to 0 [m])
 Nx = int(Tdataset.sizes["x"])
@@ -87,11 +88,11 @@ def particles_positions(k):
     return x_k, z_k
 
 if(step_final not in steps_nc):
-    raise ValueError(f"Final step {step_final} not found in particles_trajectories.nc")
+    raise ValueError(f"Final step {step_final} not found in particles_trajectories.zarr")
 
 reference_step = int(Sdataset.attrs["reference_timestep"])
 if(reference_step != step_final):
-    print(f"WARNING: particles_trajectories.nc was created with reference step {reference_step}, not with the final step {step_final}.")
+    print(f"WARNING: particles_trajectories.zarr was created with reference step {reference_step}, not with the final step {step_final}.")
     print(f"         Particles that do not exist in step {reference_step} cannot be selected.")
 
 #Reading the data of final step
@@ -212,7 +213,7 @@ step = 1
 
 missing_steps = np.setdiff1d(Tdataset.step.values[start:end+1], steps_nc)
 if(missing_steps.size > 0):
-    raise ValueError(f"Steps not found in particles_trajectories.nc: {missing_steps}")
+    raise ValueError(f"Steps not found in particles_trajectories.zarr: {missing_steps}")
 
 #Reading the positions of the selected particles in every step before the parallel part
 #(HDF5 files must not be read by processes forked after opening them)
@@ -314,12 +315,12 @@ ds = xr.Dataset(
     }
 )
 
-ds.to_netcdf("_track_xzPT_all_steps.nc")
+write_zarr(ds, "_track_xzPT_all_steps.zarr")
 
 model_name = model_path.split('/')[-1]
 ##################################
 print(f"Double keel model") if double_keel else print("Homogeneous model")
-print(f"particles_trajectories.nc reference step: {reference_step}")
+print(f"particles_trajectories.zarr reference step: {reference_step}")
 print(f"Selecting particles between {x_begin/1000} and {x_end/1000} km, above {search_thickness/1000} km")
 if(take_specific_time):
     print(f"Track particles until {instant_to_take} Myr")
@@ -343,7 +344,7 @@ print(f"n_tracked x len(all_time) = {n_tracked}*{len(all_time)} = {n_tracked*len
 track_infos = ["Tracking infos:"]
 track_infos.append(' ')
 track_infos.append(f"Double keel model") if double_keel else track_infos.append("Homogeneous model")
-track_infos.append(f"Particles read from particles_trajectories.nc (reference step: {reference_step})")
+track_infos.append(f"Particles read from particles_trajectories.zarr (reference step: {reference_step})")
 track_infos.append(' ')
 track_infos.append('Selected Region:')
 track_infos.append(f"\tSelecting particles between {x_begin/1000} and {x_end/1000} km, above {search_thickness/1000} km")

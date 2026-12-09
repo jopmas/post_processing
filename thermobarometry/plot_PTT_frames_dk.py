@@ -2,12 +2,12 @@
 # coding: utf-8
 '''
 Frames, video and gif of the lithology of a double keel scenario with the lower crust particles tracked by
-track_particles_nc_dk.py (_track_xzPT_all_steps.nc) and their P-T paths, in the style of the figures of the
+track_particles_nc_dk.py (_track_xzPT_all_steps.zarr) and their P-T paths, in the style of the figures of the
 double keel article (double_keel_article/comparing_models.ipynb): lithology shaded by the strain with the isotherms,
 P-T paths of the lower crust particles grouped by their maximum T and P, metamorphic facies (Palin et al. 2020) below
 the paths with abbreviated labels and the legend of the layers below the figure.
 
-Run it in the scenario directory (with the .nc files created by tapioca).
+Run it in the scenario directory (with the .zarr stores: .nc files of tapioca converted by nc2zarr.py).
 '''
 
 import os
@@ -32,7 +32,7 @@ sys.path.append(os.path.abspath(path_to_functions))
 if '' in sys.path:
     sys.path.remove('')
 from functions.mandyocIO import (read_tapioca_datasets, plot_property, find_nearest, get_layer_codes, get_lithology_colors,
-                                 plot_strain_legend, get_layers_legend, layers_legend_layout, plot_layers_legend)
+                                 plot_strain_legend, get_layers_legend, layers_legend_layout, plot_layers_legend, open_tapioca)
 
 ####################################################################################################################################
 model_path = os.getcwd() # Get local file
@@ -59,10 +59,10 @@ zip_files = True
 ##########################################################################################
 def read_track(model_path):
     """
-    Read _track_xzPT_all_steps.nc (track_particles_nc_dk.py) as arrays (time, particle), time in ascending order.
+    Read _track_xzPT_all_steps.zarr (track_particles_nc_dk.py) as arrays (time, particle), time in ascending order.
     P in GPa, x and z in m (z from -Lz to 0).
     """
-    with xr.open_dataset(f"{model_path}/_track_xzPT_all_steps.nc") as ds:
+    with open_tapioca(model_path, "_track_xzPT_all_steps") as ds:
         n = int(ds.ntracked.values)
         def as_matrix(name):
             return ds[name].values[::-1].reshape(-1, n)
@@ -186,7 +186,7 @@ labels_PT = {'wedge': r'Orogenic wedge particles < 900$^{\circ}$C',
 ##########################################################################################
 # Data                                                                                   #
 ##########################################################################################
-with xr.open_dataset(f"{model_path}/strain.nc") as mesh:
+with open_tapioca(model_path, "strain") as mesh:
     Lx = float(mesh.x.values[-1] - mesh.x.values[0])
     Lz = float(mesh.z.values[-1] - mesh.z.values[0])
     steps = np.array(mesh.step.values)
@@ -217,7 +217,7 @@ fsize = 14
 ##########################################################################################
 print("Generating frames...")
 with pymp.Parallel() as p:
-    dataset = read_tapioca_datasets(model_path, ['density', 'temperature', 'strain'], cache=False, engine="h5netcdf")
+    dataset = read_tapioca_datasets(model_path, ['density', 'temperature', 'strain'], cache=False)
 
     for idx in p.range(start, end, step):
         current_time = float(times[idx])

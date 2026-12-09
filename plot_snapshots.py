@@ -3,9 +3,10 @@
 
 ########################################################################
 # BEFORE RUNNING THIS SCRIPT:                                          #
-#  - CREATE THE .nc FILES WITH tapioca's meshes2netcdf.jl              #
-#    (temperature.nc, density.nc, strain.nc, lithology.nc, ...)        #
-#  - RUN THIS SCRIPT IN THE SAME FOLDER WHERE THE .nc FILES ARE        #
+#  - CREATE THE .nc FILES WITH tapioca's meshes2netcdf.jl AND CONVERT  #
+#    THEM TO .zarr WITH nc2zarr.py                                     #
+#    (temperature.zarr, density.zarr, strain.zarr, lithology.zarr, ...)        #
+#  - RUN THIS SCRIPT IN THE SAME FOLDER WHERE THE .zarr STORES ARE     #
 #                                                                      #
 # Snapshots of the scenario (based on Geometries.ipynb, without the    #
 # measurements of the crust): one panel per instant, from the first    #
@@ -73,7 +74,7 @@ Nx, Nz, Lx, Lz = read_params(model_path)
 idxs = np.unique(np.round(np.linspace(0, len(times) - 1, n_snapshots)).astype(int)) #indices of the snapshots
 print(f"Snapshots: steps {steps[idxs].tolist()}, times {times[idxs].tolist()} Myr")
 
-#Reading the .nc files used by plot_property (density: topography; temperature: isotherms; strain: lithology shading)
+#Reading the .zarr stores used by plot_property (density: topography; temperature: isotherms; strain: lithology shading)
 variables = ['density', 'temperature', 'strain']
 if(prop not in ['lithology', 'temperature_anomaly']):
     variables.append(prop)

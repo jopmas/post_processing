@@ -38,6 +38,10 @@ For scenarios with sediments or a water layer, `'auto'` uses the roles of the la
 .. autosummary::
    :toctree: ../generated/
 
+    open_tapioca
+    tapioca_path
+    tapioca_exists
+    write_zarr
     read_tapioca_datasets
     read_params
     read_times_steps

@@ -29,7 +29,7 @@ sys.path.append(os.path.abspath(path_to_functions))
 
 if '' in sys.path:
     sys.path.remove('')
-from functions.mandyocIO import change_dataset, plot_property, plot_strain_legend, get_layers_legend, layers_legend_layout, plot_layers_legend, align_ptt_frame, plot_tracked_particles, plot_ptt_paths_three_particles, plot_tracked_particles_depth_coded, plot_ptt_paths_depth_coded_frame, find_nearest, _extract_interface, get_lithology_colors, get_layer_codes, get_lithosphere_thickness
+from functions.mandyocIO import change_dataset, plot_property, plot_strain_legend, get_layers_legend, layers_legend_layout, plot_layers_legend, align_ptt_frame, plot_tracked_particles, plot_ptt_paths_three_particles, plot_tracked_particles_depth_coded, plot_ptt_paths_depth_coded_frame, find_nearest, _extract_interface, get_lithology_colors, get_layer_codes, get_lithosphere_thickness, open_tapioca
 
 ####################################################################################################################################
 model_path = os.getcwd() # Get local file
@@ -153,9 +153,9 @@ if(clean_plot): #a clean plot
 for item in to_remove:
     properties.remove(item)
     
-#Reading the datasets created by tapioca (strain.nc, temperature.nc, Phi.nc, ...): data (time, z, x)
+#Reading the datasets created by tapioca (strain.zarr, temperature.zarr, Phi.zarr, ...): data (time, z, x)
 tapioca_names = {'melt': 'Phi', 'incremental_melt': 'dPhi', 'radiogenic_heat': 'heat'} #file names of tapioca that differ from the property names
-dataset = xr.merge([xr.open_dataset(f"{model_path}/{tapioca_names.get(item, item)}.nc") for item in new_datasets], compat='override')
+dataset = xr.merge([open_tapioca(model_path, tapioca_names.get(item, item)) for item in new_datasets], compat='override')
 print(dataset.keys())
 # Normalize velocity values
 if ("vx" in dataset.data_vars) and ("vz" in dataset.data_vars):
@@ -164,7 +164,7 @@ if ("vx" in dataset.data_vars) and ("vz" in dataset.data_vars):
     dataset.vz[:] = dataset.vz[:] / v_max
 
 if ('lithology' in properties):
-    lithology_dataset = xr.open_dataset(f"{model_path}/lithology.nc")
+    lithology_dataset = open_tapioca(model_path, "lithology")
 
 #########################################
 # Get domain and particles informations #
@@ -180,7 +180,7 @@ x = np.linspace(0, Lx/1000.0, Nx)
 z = np.linspace(-Lz/1000.0, 0, Nz)
 xx, zz  = np.meshgrid(x, z)
 
-trackdataset = xr.open_dataset("_track_xzPT_all_steps.nc")
+trackdataset = open_tapioca(model_path, "_track_xzPT_all_steps")
 x_track = trackdataset.xtrack.values[::-1]
 z_track = trackdataset.ztrack.values[::-1]
 P = trackdataset.ptrack.values[::-1]
@@ -332,7 +332,7 @@ color_lit = (155./cr,194./cr,155./cr) # 1
 color_ast = (207./cr,226./cr,205./cr) # 0
 
 
-#lithology.nc from tapioca has the Mandyoc layer codes (order of the layers in interfaces.txt, 0 = bottom layer).
+#lithology.zarr from tapioca has the Mandyoc layer codes (order of the layers in interfaces.txt, 0 = bottom layer).
 #Each code gets the color of its layer, see get_lithology_colors (functions/mandyocIO.py).
 lithology_colors = 'auto' #any number of layers: colors from the names of the layers (infos_*.txt), see get_lithology_colors
 # lithology_colors = 'rifting'

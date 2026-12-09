@@ -1,7 +1,7 @@
 # How to install
 
 The scripts use the conda environment of tapioca, which has every package they need: python, numpy, xarray,
-h5netcdf, scipy, matplotlib, pandas, astropy, pymp, psutil, jupyterlab and ffmpeg (for the videos and gifs). The
+zarr, h5netcdf, scipy, matplotlib, pandas, astropy, pymp, psutil, jupyterlab and ffmpeg (for the videos and gifs). The
 frame and tracking scripts also call `zip`.
 
 ```

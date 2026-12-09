@@ -29,7 +29,7 @@ sys.path.append(os.path.abspath(path_to_functions))
 
 if '' in sys.path:
     sys.path.remove('')
-from functions.mandyocIO import change_dataset, plot_property, plot_strain_legend, get_layers_legend, layers_legend_layout, plot_layers_legend, align_ptt_frame, plot_tracked_particles, plot_ptt_paths_three_particles, plot_tracked_particles_depth_coded, plot_ptt_paths_depth_coded_frame, find_nearest, _extract_interface, get_lithology_colors, get_layer_codes, get_lithosphere_thickness
+from functions.mandyocIO import change_dataset, plot_property, plot_strain_legend, get_layers_legend, layers_legend_layout, plot_layers_legend, align_ptt_frame, plot_tracked_particles, plot_ptt_paths_three_particles, plot_tracked_particles_depth_coded, plot_ptt_paths_depth_coded_frame, find_nearest, _extract_interface, get_lithology_colors, get_layer_codes, get_lithosphere_thickness, open_tapioca
 
 ####################################################################################################################################
 model_path = os.getcwd() # Get local file
@@ -154,9 +154,9 @@ if(clean_plot): #a clean plot
 for item in to_remove:
     properties.remove(item)
     
-#Reading the datasets created by tapioca (strain.nc, temperature.nc, Phi.nc, ...): data (time, z, x)
+#Reading the datasets created by tapioca (strain.zarr, temperature.zarr, Phi.zarr, ...): data (time, z, x)
 tapioca_names = {'melt': 'Phi', 'incremental_melt': 'dPhi', 'radiogenic_heat': 'heat'} #file names of tapioca that differ from the property names
-dataset = xr.merge([xr.open_dataset(f"{model_path}/{tapioca_names.get(item, item)}.nc") for item in new_datasets], compat='override')
+dataset = xr.merge([open_tapioca(model_path, tapioca_names.get(item, item)) for item in new_datasets], compat='override')
 print(dataset.keys())
 # Normalize velocity values
 if ("vx" in dataset.data_vars) and ("vz" in dataset.data_vars):
@@ -165,7 +165,7 @@ if ("vx" in dataset.data_vars) and ("vz" in dataset.data_vars):
     dataset.vz[:] = dataset.vz[:] / v_max
 
 if ('lithology' in properties):
-    lithology_dataset = xr.open_dataset(f"{model_path}/lithology.nc")
+    lithology_dataset = open_tapioca(model_path, "lithology")
 
 #########################################
 # Get domain and particles informations #
@@ -181,7 +181,7 @@ x = np.linspace(0, Lx/1000.0, Nx)
 z = np.linspace(-Lz/1000.0, 0, Nz)
 xx, zz  = np.meshgrid(x, z)
 
-trackdataset = xr.open_dataset("_track_xzPT_all_steps.nc")
+trackdataset = open_tapioca(model_path, "_track_xzPT_all_steps")
 
 asthenosphere_code = 0 #asthenosphere
 mantle_lithosphere1_code = 1
@@ -206,7 +206,7 @@ if(layer_codes is not None):
 ##########################################################################################################################
 # Keep only the particles exhumed where the exhumed lithospheric mantle is thicker than min_exhumed_elements elements  #
 #                                                                                                                        #
-# In the last step of the tracking (lithology.nc):                                                                       #
+# In the last step of the tracking (lithology.zarr):                                                                       #
 #  - exhumed lithospheric mantle: in each column, the lithospheric mantle cells (exhumed_mantle_codes) right below the  #
 #    air, i.e. the first non-air layer of the column is lithospheric mantle, down to the first cell of another layer;   #
 #    a thin crust on top (thin_crust_codes, thinner than max_thin_crust_elements elements) is ignored: the mantle right #
@@ -223,7 +223,7 @@ max_thin_crust_elements = 0 #crust on top of the mantle thinner than this [eleme
 thin_crust_codes = [upper_crust_code] #layers of the thin crust that can be ignored
 
 def filter_trackdataset(trackdataset, cond):
-    '''trackdataset (structure of _track_xzPT_all_steps.nc) with only the particles where cond (one value per particle, in the order of the reshaped (time, particle) arrays) is True'''
+    '''trackdataset (structure of _track_xzPT_all_steps.zarr) with only the particles where cond (one value per particle, in the order of the reshaped (time, particle) arrays) is True'''
     n_all = int(trackdataset.ntracked.values)
     def keep(var):
         values = trackdataset[var].values[::-1].reshape(-1, n_all)[:, cond] #(time, particle), time ascending
@@ -250,17 +250,17 @@ x_final = trackdataset.xtrack.values[::-1].reshape(-1, n_all)[-1] #position of t
 z_final = trackdataset.ztrack.values[::-1].reshape(-1, n_all)[-1]
 final_step = int(trackdataset.step.values[::-1][-1])
 
-with xr.open_dataset(f"{model_path}/lithology.nc") as litho_ds:
+with open_tapioca(model_path, "lithology") as litho_ds:
     if(final_step in litho_ds.step.values):
         idx_litho = int(np.where(litho_ds.step.values == final_step)[0][0])
     else:
         idx_litho = int(np.abs(litho_ds.time.values - trackdataset.time.values.max()).argmin())
-        print(f"WARNING: step {final_step} not found in lithology.nc, using the nearest time ({float(litho_ds.time.values[idx_litho]):.2f} Myr).")
+        print(f"WARNING: step {final_step} not found in lithology.zarr, using the nearest time ({float(litho_ds.time.values[idx_litho]):.2f} Myr).")
     litho_final = litho_ds.lithology.isel(time=idx_litho).values #(Nzl, Nxl), first row at the bottom
     xl = litho_ds.x.values #m
     zl = litho_ds.z.values #m
 
-with xr.open_dataset(f"{model_path}/temperature.nc") as mesh_ds: #element size of the Mandyoc mesh
+with open_tapioca(model_path, "temperature") as mesh_ds: #element size of the Mandyoc mesh
     dz_mesh = float(mesh_ds.z.values[-1] - mesh_ds.z.values[0])/(mesh_ds.sizes["z"] - 1)
 
 Nzl, Nxl = litho_final.shape
@@ -445,7 +445,7 @@ color_lit = (155./cr,194./cr,155./cr) # 1
 color_ast = (207./cr,226./cr,205./cr) # 0
 
 
-#lithology.nc from tapioca has the Mandyoc layer codes (order of the layers in interfaces.txt, 0 = bottom layer).
+#lithology.zarr from tapioca has the Mandyoc layer codes (order of the layers in interfaces.txt, 0 = bottom layer).
 #Each code gets the color of its layer, see get_lithology_colors (functions/mandyocIO.py).
 lithology_colors = 'auto' #any number of layers: colors from the names of the layers (infos_*.txt), see get_lithology_colors
 # lithology_colors = 'rifting'

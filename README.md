@@ -1,18 +1,19 @@
 # post_processing
 
 Scripts and notebooks to post-process [Mandyoc](https://github.com/ggciag/mandyoc) models from the NetCDF files
-created by [tapIOca](https://github.com/ggciag/tapioca): particle tracking (P-T-t paths), frames and videos of the
+created by [tapIOca](https://github.com/ggciag/tapioca), converted to Zarr: particle tracking (P-T-t paths), frames and videos of the
 lithology, and measurements of the crust (crustal thickness and width of the rifted margins).
 
 ## About
 
-The scripts read **only** the `.nc` files created by the Julia scripts of tapIOca
-(`src/postrunning/meshes2netcdf.jl` and `src/postrunning/particles2netcdf.jl`): `temperature.nc`, `strain.nc`,
-`lithology.nc`, `particles_trajectories.nc`, ... See [docs/source/references/data_format.md](docs/source/references/data_format.md) for the structure of these files.  
+The scripts read the `.zarr` stores of the scenario: the `.nc` files created by the Julia scripts of tapIOca
+(`src/postrunning/meshes2netcdf.jl` and `src/postrunning/particles2netcdf.jl`) converted by `nc2zarr.py`, or the stores
+written by Mandyoc with `zarr_output = True`: `temperature.zarr`, `strain.zarr`, `lithology.zarr`,
+`particles_trajectories.zarr`, ... (a `.nc` file is read if there is no store). See [docs/source/references/data_format.md](docs/source/references/data_format.md) for the structure of these files.  
 
 | Script | What it does |
 | --- | --- |
-| `track_particles_nc_dk.py` | Selects particles of double keel models and interpolates P and T along their trajectories (`_track_xzPT_all_steps.nc`). |
+| `track_particles_nc_dk.py` | Selects particles of double keel models and interpolates P and T along their trajectories (`_track_xzPT_all_steps.zarr`). |
 | `track_particles_nc_rft.py` | The same for rifting models. |
 | `plot_PTT_frames_dk.py` | Frames of the lithology with the temperature-coded P-T-t paths (double keel models). |
 | `plot_PTT_frames_rft.py` | Frames of the lithology with the depth-coded P-T-t paths (rifting models). |
@@ -21,14 +22,15 @@ The scripts read **only** the `.nc` files created by the Julia scripts of tapIOc
 | `seismic_section.py`, `seismic_section.ipynb` | Synthetic seismic section of a rifted margin (convolutional and [tremelique](https://www.fatiando.org/tremelique) with RTM), with or without sediments, extracted basalt and water. |
 | `seismic_section_parallel.py`, `seismic_section_parallel.ipynb` | The same section with the zoom propagated with [Devito](https://www.devitoproject.org) (default, `PROPAGATOR`) or with the tremelique time step split between the cores (~6x faster, identical results). |
 | `plot_snapshots.py` | Snapshots of the scenario (beginning, middle and end) to see its general evolution. |
-| `pipeline.sh` | From the zip of a scenario: extraction, `.nc` files, cleaning, snapshots and video. |
+| `nc2zarr.py` | Converts the `.nc` files of a scenario into `.zarr` stores (Zarr v3 with sharding), checking the values. |
+| `pipeline.sh` | From the zip of a scenario: extraction, `.nc` files converted to `.zarr`, cleaning, snapshots and video. |
 | `functions/mandyocIO.py` | Plotting functions used by the scripts (lithology legend, colorbars, P-T-t paths, `plot_property`). |
 | `functions/devito_propagator.py` | `DevitoZeroOffset`: exploding reflector and RTM with Devito (8th order, OpenMP), same interface as the `ZeroOffset` of the scripts. |
 | `functions/tremelique_parallel.py` | Multithreaded kernels of tremelique and `ParallelAcoustic`, a drop-in replacement for `tremelique.Acoustic`. |
 
 ## How to install
 
-The scripts use the `tapioca` conda environment (python, xarray, h5netcdf, matplotlib, scipy, pymp, psutil, ffmpeg):
+The scripts use the `tapioca` conda environment (python, xarray, zarr, h5netcdf, matplotlib, scipy, pymp, psutil, ffmpeg):
 
 ```
 git clone https://github.com/ggciag/tapioca.git
@@ -50,6 +52,12 @@ Then clone this repository next to tapioca, e.g. in `~/opt/post_processing`. See
    julia -t 14 ~/opt/tapioca/src/postrunning/particles2netcdf.jl ${PWD} <reference_step>
    ```
 
+   and convert the `.nc` files to `.zarr` (`--remove-nc` removes each `.nc` after its store is checked):
+
+   ```
+   python ~/opt/post_processing/nc2zarr.py ${PWD} --remove-nc
+   ```
+
 2. Run the scripts **in the folder of the scenario** (they read and write there):
 
    ```
@@ -57,7 +65,7 @@ Then clone this repository next to tapioca, e.g. in `~/opt/post_processing`. See
    python ~/opt/post_processing/thermobarometry/plot_PTT_frames_dk.py
    ```
 
-Or run the whole post-processing of a zipped scenario (extraction, `.nc` files, cleaning of the extracted folders,
+Or run the whole post-processing of a zipped scenario (extraction, `.nc` files converted to `.zarr`, cleaning of the extracted folders,
 snapshots and video) with the [pipeline](docs/source/user_guide/pipeline.md):
 
 ```

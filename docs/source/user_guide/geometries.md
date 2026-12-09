@@ -2,8 +2,8 @@
 
 `Geometries.ipynb` plots a Mandyoc field (lithology, density, temperature, strain, ...) at chosen instants, one
 panel per instant, with `plot_property` of `functions/mandyocIO.py`, and measures the crust: the maximum crustal
-thickness in a region and the width of the rifted margins. It reads `temperature.nc`, `density.nc`, `strain.nc`,
-`lithology.nc` and the `.nc` file of the plotted field (and `surface.nc` for `prop = 'surface'` from the surface
+thickness in a region and the width of the rifted margins. It reads `temperature.zarr`, `density.zarr`, `strain.zarr`,
+`lithology.zarr` and the store of the plotted field (and `surface.zarr` for `prop = 'surface'` from the surface
 of Mandyoc). The functions it uses are in `functions/mandyocIO.py` (see the [reference](../references/mandyocIO.md)).
 
 ## Settings (cell "Set scenario path")
@@ -31,13 +31,13 @@ The instants and the regions used to measure the thickness and the margins (`x_b
 
 ## Lithology
 
-`plot_property(..., prop='lithology', lithology_colors=...)` plots `lithology.nc` (one color per Mandyoc layer
+`plot_property(..., prop='lithology', lithology_colors=...)` plots `lithology.zarr` (one color per Mandyoc layer
 code, see `LITHOLOGY_COLORS` in `functions/mandyocIO.py`), shaded by `log10(strain)`, with the isotherms and the
 lithology/strain legend (fixed size in inches) in the last panel.
 
 ## Crustal thickness
 
-The crust is measured from `lithology.nc`, counting the cells of `crust_codes` in each column, as the thickness of
+The crust is measured from `lithology.zarr`, counting the cells of `crust_codes` in each column, as the thickness of
 the oceanic crust (`thickness_oceanic_crust`) in `frames_generator_litho_melt_thickness.py`:
 
 ```
@@ -56,4 +56,4 @@ the mesh). The top and the base of the crust are the highest and the lowest crus
 The margins are only found when the crust is thinner than 5 km in these regions (e.g. after the rifting of the
 accordion models); otherwise `measure_margins_width` raises an `IndexError`.
 
-The last column of `lithology.nc` (x = Lx) has no crust (an artifact of the border): avoid it in the regions.
+The last column of `lithology.zarr` (x = Lx) has no crust (an artifact of the border): avoid it in the regions.

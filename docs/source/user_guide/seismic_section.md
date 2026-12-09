@@ -19,8 +19,8 @@ cd /path/to/scenario
 python ~/opt/post_processing/seismic/seismic_section.py
 ```
 
-The notebook reads the scenario from `DATA` (cell "Parameters"). It reads `lithology.nc`, `temperature.nc`,
-`strain.nc`, `surface.nc`, `interfaces.txt` and `param.txt`, and `SP_vc.txt` and `infos_*.txt` when the scenario
+The notebook reads the scenario from `DATA` (cell "Parameters"). It reads `lithology.zarr`, `temperature.zarr`,
+`strain.zarr`, `surface.zarr`, `interfaces.txt` and `param.txt`, and `SP_vc.txt` and `infos_*.txt` when the scenario
 has them; a lithology on a fine mesh (e.g. 200 m) and temperature and strain on a 1 km mesh are needed to resolve
 the faults and the serpentinization. Set `TIME` and the windows (`X0`, `X1`, `XZ0`, `XZ1`, `CANDIDATES`) for each
 scenario.
@@ -46,7 +46,7 @@ by hand, e.g.
 
 With `SEA_LEVEL = "auto"`, sea level is the top of the water layer at `TIME` when the scenario has one (the whole
 model may move up or down during the run), otherwise Mandyoc's `sea_level` above the mean initial surface. Water
-fills everything between the seafloor (`surface.nc`) and sea level; land above sea level is cut off.
+fills everything between the seafloor (`surface.zarr`) and sea level; land above sea level is cut off.
 
 - **Sediments**: Mandyoc gives them a constant density, but their seismic properties come from compaction. The
   porosity decreases with burial (Athy's law, `SEDIMENTS["phi0"]`, `["decay"]`), Vp follows Wyllie's time average of
@@ -71,7 +71,7 @@ Both notebooks start with a flowchart of these steps, drawn by `plot_flowchart` 
    and sea level, and reference the depths to sea level.
 2. **Fine grid**: each role is smoothed and the largest one wins, so the contacts stay sharp without the
    staircase of the Mandyoc mesh; the age (code) of each sediment layer is interpolated the same way; water fills
-   everything between the seafloor (`surface.nc`) and sea level.
+   everything between the seafloor (`surface.zarr`) and sea level.
 3. **Properties**: density `rho0 (1 - alpha T)` and Vp per role with a temperature correction for the crust,
    basalt and mantle; compaction and one impedance per deposited layer for the sediments; plus
    - serpentinization of the cold (< `SERP_TMAX`), shallow (< `SERP_DEPTH` below the basement) mantle;
@@ -116,11 +116,11 @@ Saved in the `_output` folder of the scenario:
 | `seismic_section_convolutional_windows.png` | 4 s zooms of the convolutional section (`CANDIDATES`). |
 | `seismic_section_zoom_<window>_sections.png` | Lithology, unmigrated, migrated and convolutional sections of the zoom, in TWT. |
 | `seismic_section_zoom_<window>_final.png` | Lithology of the whole window (depth) and Vp, RTM and convolutional sections of the zoom. |
-| `seismic_section_zoom_<window>.nc` | Results of the zoom (see below). |
+| `seismic_section_zoom_<window>.zarr` | Results of the zoom (see below). |
 
-## Results of the zoom (`seismic_section_zoom_<window>.nc`)
+## Results of the zoom (`seismic_section_zoom_<window>.zarr`)
 
-The results of the tremelique simulations are saved in a NetCDF file, readable with `xarray.open_dataset`:
+The results of the tremelique simulations are saved in a Zarr store, readable with `xarray.open_zarr`:
 
 | Variable | Dims | Content |
 | --- | --- | --- |
@@ -152,7 +152,7 @@ serial version, bit by bit.
 
 The number of threads is numba's (all the cores by default; change it with `numba.set_num_threads` or the
 `NUMBA_NUM_THREADS` environment variable). The outputs have the prefix `seismic_section_parallel_` (figures and
-`seismic_section_parallel_zoom_<window>.nc`), so they do not overwrite those of the serial version.
+`seismic_section_parallel_zoom_<window>.zarr`), so they do not overwrite those of the serial version.
 
 `functions/tremelique_parallel.py` also has `ParallelAcoustic`, a drop-in replacement for `tremelique.Acoustic`
 (same arguments, HDF5 cache, `snapshot` and `animate`) for other uses of tremelique:
@@ -192,7 +192,7 @@ two simulations take 0.7 min with Devito and 2.3 min with tremelique (12 cores).
 Install it in the `tapioca` environment with `pip install devito`. On macOS, Apple's clang does not find OpenMP by
 itself: `functions/devito_propagator.py` sets `CFLAGS` and `LDFLAGS` to the `include` and `lib` folders of the
 environment (conda's `llvm-openmp`) when they are not set. The code is compiled on the first run and cached. The
-outputs of Devito have `_devito` in their names (e.g. `seismic_section_parallel_zoom_750-900km_devito.nc`), so they
+outputs of Devito have `_devito` in their names (e.g. `seismic_section_parallel_zoom_750-900km_devito.zarr`), so they
 do not overwrite those of tremelique; the caches of tremelique made before stay valid.
 
 ## Limitations

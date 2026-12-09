@@ -1,6 +1,6 @@
 """
-Functions to plot the outputs of Mandyoc converted to NetCDF by tapioca (meshes2netcdf.jl and particles2netcdf.jl),
-used by the scripts and notebooks of post_processing.
+Functions to plot the outputs of Mandyoc converted to NetCDF by tapioca (meshes2netcdf.jl and particles2netcdf.jl)
+and then to Zarr by nc2zarr.py (or written as Zarr by Mandyoc), used by the scripts and notebooks of post_processing.
 """
 import fnmatch
 import glob
@@ -279,15 +279,15 @@ def _read_densities_from_interfaces(model_path):
 
 def _colors_from_density_mesh(model_path, number_of_layers):
     '''
-    Approximate colors of the layer codes from lithology.nc and density.nc at the first step of density.nc, for scenarios without the
+    Approximate colors of the layer codes from lithology.zarr and density.zarr at the first step of density.zarr, for scenarios without the
     input files. The density of a layer is its most frequent value out of the air, because the cells at the contacts
     between the layers are mixed. Layers with the same density get the same color and a layer not seen in the mesh of
-    density.nc gets the upper crust color. The top layer is the air. Empty if there is no density.nc.
+    density.zarr gets the upper crust color. The top layer is the air. Empty if there is no density.zarr.
     '''
-    if(not os.path.isfile(f"{model_path}/density.nc")):
+    if(not tapioca_exists(model_path, "density")):
         return []
 
-    with xr.open_dataset(f"{model_path}/lithology.nc") as lithology_dataset, xr.open_dataset(f"{model_path}/density.nc") as density_dataset:
+    with open_tapioca(model_path, "lithology") as lithology_dataset, open_tapioca(model_path, "density") as density_dataset:
         density = density_dataset.density.isel(time=0)
         first_step = np.argmin(np.abs(lithology_dataset.step.values - density_dataset.step.values[0])) #the files can start at different steps
         lithology = lithology_dataset.lithology.isel(time=first_step).sel(x=density.x, z=density.z, method='nearest').values
@@ -408,10 +408,10 @@ def get_layer_roles(model_path):
     return layer_roles(densities, names, _read_sediment_codes(model_path))
 
 def _auto_lithology_colors(model_path, lithology=None):
-    '''Colors of the layer codes from the names of the layers (LAYER_NAME_COLORS for the crust and mantle, colors of the SVG or LAYER_NAME_COLORS for the others), the number of layers, the densities in interfaces.txt or in density.nc, in this order.
-    lithology: layer codes of the first step (z, x), instead of lithology.nc (e.g. read from the .txt files of Mandyoc).'''
+    '''Colors of the layer codes from the names of the layers (LAYER_NAME_COLORS for the crust and mantle, colors of the SVG or LAYER_NAME_COLORS for the others), the number of layers, the densities in interfaces.txt or in density.zarr, in this order.
+    lithology: layer codes of the first step (z, x), instead of lithology.zarr (e.g. read from the .txt files of Mandyoc).'''
     if(lithology is None):
-        with xr.open_dataset(f"{model_path}/lithology.nc") as dataset:
+        with open_tapioca(model_path, "lithology") as dataset:
             lithology = dataset.lithology.isel(time=0).values
     lithology = np.asarray(lithology)
     number_of_layers = int(lithology.max()) + 1
@@ -460,11 +460,11 @@ def _auto_lithology_colors(model_path, lithology=None):
     colors = _colors_from_density_mesh(model_path, number_of_layers)
     if(len(colors) == number_of_layers):
         print(f"WARNING: no infos_*.txt or interfaces.txt with {number_of_layers} layers in {model_path} or in its "
-              f"inputs_*.zip or <model>.zip. Approximate colors from density.nc: layers with similar densities get the same "
+              f"inputs_*.zip or <model>.zip. Approximate colors from density.zarr: layers with similar densities get the same "
               f"color. Copy infos_*.txt and the SVG to the scenario directory for the exact colors.")
         return colors
 
-    raise ValueError(f"lithology_colors='auto': no infos_*.txt, interfaces.txt or density.nc with {number_of_layers} "
+    raise ValueError(f"lithology_colors='auto': no infos_*.txt, interfaces.txt or density.zarr with {number_of_layers} "
                      f"layers in {model_path} or in its inputs_*.zip. Choose one of {list(LITHOLOGY_COLORS)} or give a "
                      f"list with {number_of_layers} colors.")
 
@@ -475,19 +475,19 @@ def get_lithology_colors(model_path, lithology_colors='auto', lithology=None):
     Parameters
     ----------
     model_path: str
-        Path to the scenario directory (with lithology.nc, used by lithology_colors='auto').
+        Path to the scenario directory (with lithology.zarr, used by lithology_colors='auto').
 
     lithology_colors: str or list
         A key of LITHOLOGY_COLORS ('double_keel', 'rifting', 'accordion', 'svg_accordion'), a list with one color per
         code, or 'auto': any number of layers, with the colors from, in this order, the names of the layers in
         infos_*.txt (LAYER_NAME_COLORS for the crust and mantle; for the other layers the colors of the shapes with
         these names in the SVG of the scenario or, without them, LAYER_NAME_COLORS, or the density for the other
-        names; a weak seed gets the color of the layer around it), the number of layers in lithology.nc
-        (MODEL_FROM_NUMBER_OF_LAYERS), the densities in interfaces.txt or, approximately, the densities in density.nc.
+        names; a weak seed gets the color of the layer around it), the number of layers in lithology.zarr
+        (MODEL_FROM_NUMBER_OF_LAYERS), the densities in interfaces.txt or, approximately, the densities in density.zarr.
         infos_*.txt, the SVG and interfaces.txt are read from the scenario directory, its inputs_*.zip or <model>.zip.
 
     lithology: array_like or None
-        Layer codes of the first step (z, x) for lithology_colors='auto', instead of lithology.nc (e.g. read from the
+        Layer codes of the first step (z, x) for lithology_colors='auto', instead of lithology.zarr (e.g. read from the
         .txt files of Mandyoc while the scenario runs, see plot_evol_txt.py).
 
     Returns
@@ -698,7 +698,7 @@ def get_layers_legend(model_path, colors, thickness=True, lithology=None):
 
     The layers are grouped by name (infos_*.txt) or, without infos_*.txt, by role (get_layer_roles). The titles are the
     titles of the shapes in the SVG of the scenario (or the names). The weak seed is not in the legend. The thickness h
-    is measured in the first step of lithology.nc: bodies that do not reach both sides of the domain (e.g. a basin):
+    is measured in the first step of lithology.zarr: bodies that do not reach both sides of the domain (e.g. a basin):
     maximum thickness; bottom layer (asthenosphere): range of thickness along x; other layers: most common thickness
     along x. The sediments deposited by Mandyoc (several codes) get COLOR_SED. The basalt layers (extracted magma, see
     get_layer_roles) are in the legend even with zero thickness in the first step.
@@ -706,7 +706,7 @@ def get_layers_legend(model_path, colors, thickness=True, lithology=None):
     Parameters
     ----------
     model_path: str
-        Path to the scenario directory (lithology.nc, infos_*.txt, the SVG and interfaces.txt, these three also in its
+        Path to the scenario directory (lithology.zarr, infos_*.txt, the SVG and interfaces.txt, these three also in its
         inputs_*.zip or <model>.zip).
 
     colors: list
@@ -717,7 +717,7 @@ def get_layers_legend(model_path, colors, thickness=True, lithology=None):
         density (False, e.g. in the frames of the videos, where the layers change their thickness).
 
     lithology: :class:`xarray.DataArray` or None
-        Layer codes of the first step (z, x), with the coordinate z [m], instead of lithology.nc (e.g. read from the
+        Layer codes of the first step (z, x), with the coordinate z [m], instead of lithology.zarr (e.g. read from the
         .txt files of Mandyoc while the scenario runs, see plot_evol_txt.py).
 
     Returns
@@ -728,7 +728,7 @@ def get_layers_legend(model_path, colors, thickness=True, lithology=None):
     from matplotlib.patches import Patch
 
     if(lithology is None):
-        with xr.open_dataset(f"{model_path}/lithology.nc") as dataset:
+        with open_tapioca(model_path, "lithology") as dataset:
             lithology = dataset.lithology.isel(time=0).load()
     dz = float(abs(lithology.z.values[1] - lithology.z.values[0])) / 1.0e3 #km
     lithology = lithology.values
@@ -952,21 +952,99 @@ def find_nearest(array, value):
     return idx
 
 
-def read_tapioca_datasets(model_path, variables, **kwargs):
+def tapioca_path(model_path, name):
     '''
-    Read and merge the .nc files created by tapioca (meshes2netcdf.jl) of the given variables.
+    Path of the Zarr store <name>.zarr of the scenario (outputs of tapioca converted by nc2zarr.py, or written by
+    Mandyoc with zarr_output = True), or of <name>.nc if there is no store.
 
     Parameters
     ----------
     model_path: str
-        Path to the scenario directory (with the .nc files).
+        Path to the scenario directory.
+
+    name: str
+        Name of the file without the extension (e.g. 'temperature', 'lithology', 'particles_trajectories').
+    '''
+    path = os.path.join(model_path, f"{name}.zarr")
+    if(os.path.isdir(path)):
+        return path
+    return os.path.join(model_path, f"{name}.nc")
+
+def tapioca_exists(model_path, name):
+    '''
+    True if the scenario has <name>.zarr (or <name>.nc).
+
+    Parameters
+    ----------
+    model_path: str
+        Path to the scenario directory.
+
+    name: str
+        Name of the file without the extension.
+    '''
+    return os.path.exists(tapioca_path(model_path, name))
+
+def open_tapioca(model_path, name, **kwargs):
+    '''
+    Open <name>.zarr of the scenario (<name>.nc if there is no store) with :func:`xarray.open_dataset`.
+
+    Parameters
+    ----------
+    model_path: str
+        Path to the scenario directory.
+
+    name: str
+        Name of the file without the extension (e.g. 'temperature', 'lithology', 'particles_trajectories').
+
+    **kwargs:
+        Passed to :func:`xarray.open_dataset` (e.g. cache=False). The engine is 'zarr' for the stores (an engine
+        given for the .nc files, as engine='h5netcdf', is used only for them).
+
+    Returns
+    -------
+    dataset: :class:`xarray.Dataset`
+    '''
+    path = tapioca_path(model_path, name)
+    if(path.endswith('.zarr')):
+        kwargs = {**kwargs, 'engine': 'zarr'}
+    return xr.open_dataset(path, **kwargs)
+
+def write_zarr(dataset, path):
+    '''
+    Write a dataset (e.g. _track_xzPT_all_steps) as a Zarr v3 store, replacing the store if it exists.
+
+    Parameters
+    ----------
+    dataset: :class:`xarray.Dataset`
+
+    path: str
+        Path of the store (<name>.zarr).
+    '''
+    import shutil
+    import warnings
+
+    if(os.path.isdir(path)):
+        shutil.rmtree(path)
+    with warnings.catch_warnings():
+        warnings.filterwarnings('ignore', message='Consolidated metadata')
+        dataset.to_zarr(path, mode='w', zarr_format=3, consolidated=True)
+
+def read_tapioca_datasets(model_path, variables, **kwargs):
+    '''
+    Read and merge the Zarr stores of the given variables (created from the .nc files of tapioca by nc2zarr.py, or
+    written by Mandyoc), see :func:`open_tapioca`.
+
+    Parameters
+    ----------
+    model_path: str
+        Path to the scenario directory (with the .zarr stores).
 
     variables: list of strings
         Mandyoc properties (e.g. 'density', 'temperature', 'strain', 'melt', 'incremental_melt', 'radiogenic_heat').
-        'melt', 'incremental_melt' and 'radiogenic_heat' are read from Phi.nc, dPhi.nc and heat.nc.
+        'melt', 'incremental_melt' and 'radiogenic_heat' are read from Phi.zarr, dPhi.zarr and heat.zarr.
 
     **kwargs:
-        Passed to :func:`xarray.open_dataset` (e.g. cache=False, engine='h5netcdf' inside pymp).
+        Passed to :func:`open_tapioca` (e.g. cache=False).
 
     Returns
     -------
@@ -974,7 +1052,7 @@ def read_tapioca_datasets(model_path, variables, **kwargs):
         Data (time, z, x). The heat is named radiogenic_heat, as in plot_property.
     '''
     file_names = {'melt': 'Phi', 'incremental_melt': 'dPhi', 'radiogenic_heat': 'heat'}
-    datasets = [xr.open_dataset(f"{model_path}/{file_names.get(variable, variable)}.nc", **kwargs) for variable in dict.fromkeys(variables)]
+    datasets = [open_tapioca(model_path, file_names.get(variable, variable), **kwargs) for variable in dict.fromkeys(variables)]
     dataset = xr.merge(datasets, compat='override')
     if('heat' in dataset):
         dataset = dataset.rename({'heat': 'radiogenic_heat'})
@@ -983,14 +1061,14 @@ def read_tapioca_datasets(model_path, variables, **kwargs):
 
 def read_params(model_path):
     '''
-    Return Nx, Nz, Lx, Lz of the scenario reading temperature.nc (created by tapioca).
+    Return Nx, Nz, Lx, Lz of the scenario reading temperature.zarr (created by tapioca).
 
     Parameters
     ----------
     model_path: str
-        Path to the scenario directory (with the .nc files).
+        Path to the scenario directory (with the .zarr stores).
     '''
-    with xr.open_dataset(f"{model_path}/temperature.nc") as dataset: #x from 0 to Lx and z from -Lz to 0 [m]
+    with open_tapioca(model_path, "temperature") as dataset: #x from 0 to Lx and z from -Lz to 0 [m]
         Nx = int(dataset.sizes["x"])
         Nz = int(dataset.sizes["z"])
         Lx = float(dataset.x.values[-1] - dataset.x.values[0])
@@ -1000,14 +1078,14 @@ def read_params(model_path):
 
 def read_times_steps(model_path):
     '''
-    Return the times [Myr] and steps of the .nc files created by tapioca.
+    Return the times [Myr] and steps of the .zarr stores (.nc files of tapioca converted by nc2zarr.py).
 
     Parameters
     ----------
     model_path: str
-        Path to the scenario directory (with the .nc files).
+        Path to the scenario directory (with the .zarr stores).
     '''
-    with xr.open_dataset(f"{model_path}/temperature.nc") as dataset:
+    with open_tapioca(model_path, "temperature") as dataset:
         times = np.round(dataset.time.values, 2)
         steps = dataset.step.values.astype('int')
 
@@ -1015,19 +1093,19 @@ def read_times_steps(model_path):
 
 def read_lithology(model_path, step):
     '''
-    Read lithology.nc (created by tapioca) and return the Mandyoc layer codes (order of the layers in interfaces.txt,
+    Read lithology.zarr (created by tapioca) and return the Mandyoc layer codes (order of the layers in interfaces.txt,
     0 = bottom layer) in a (Nzl, Nxl) array, first row at the bottom. The lithology mesh is 5 times finer than the
     mesh of the other fields: Nxl = 5*(Nx-1)+1 and Nzl = 5*(Nz-1)+1.
 
     Parameters
     ----------
     model_path: str
-        Path to the scenario directory (with the .nc files).
+        Path to the scenario directory (with the .zarr stores).
 
     step: int
         Time step of numerical scenario.
     '''
-    with xr.open_dataset(f"{model_path}/lithology.nc") as dataset:
+    with open_tapioca(model_path, "lithology") as dataset:
         idx = int(np.where(dataset.step.values == int(step))[0][0])
         litho = dataset.lithology.isel(time=idx).values
 
@@ -1035,14 +1113,14 @@ def read_lithology(model_path, step):
 
 def measure_crust_from_lithology(model_path, step, crust_codes):
     '''
-    Measure the crust in each column of the mesh counting the cells of the crust in lithology.nc, as done for the
+    Measure the crust in each column of the mesh counting the cells of the crust in lithology.zarr, as done for the
     oceanic crust (thickness_oceanic_crust) in frames_generator_litho_melt_thickness.py: each cell of the lithology
     mesh has dz/5 of thickness.
 
     Parameters
     ----------
     model_path: str
-        Path to the scenario directory (with the .nc files).
+        Path to the scenario directory (with the .zarr stores).
 
     step: int
         Time step of numerical scenario.
@@ -1083,7 +1161,7 @@ def measure_crust_from_lithology(model_path, step, crust_codes):
 def measure_crustal_thickness(model_path, step, Nx, Nz, Lx, Lz, x_begin=600.0, x_end=900.0, crust_codes=[4, 5]):
     '''
     Measure the maximum crustal thickness in a given region of the model, counting the cells of the crust in
-    lithology.nc (see measure_crust_from_lithology).
+    lithology.zarr (see measure_crust_from_lithology).
 
     Parameters
     ----------
@@ -1149,7 +1227,7 @@ def measure_crustal_thickness(model_path, step, Nx, Nz, Lx, Lz, x_begin=600.0, x
 def measure_margins_width(model_path, step, Nx, Nz, Lx, Lz, xl_begin=600, xl_end=800, xr_begin=800, xr_end=1000, crust_codes=[4, 5]):
     '''
     Measure the width of the rifted margins in a given region of the model. Each margin ends where the crust
-    (measured from lithology.nc, see measure_crust_from_lithology) is thinner than 5 km.
+    (measured from lithology.zarr, see measure_crust_from_lithology) is thinner than 5 km.
 
     Parameters
     ----------
@@ -1214,7 +1292,7 @@ def find_far_field(model_path, width=200.0e3, edge=100.0e3, crust_min=25.0e3, la
     Parameters
     ----------
     model_path: str
-        Path to the scenario directory (with density.nc, temperature.nc, surface.nc and strain.nc).
+        Path to the scenario directory (with density.zarr, temperature.zarr, surface.zarr and strain.zarr).
 
     width: float
         Width of the window [m].
@@ -1255,10 +1333,10 @@ def find_far_field(model_path, width=200.0e3, edge=100.0e3, crust_min=25.0e3, la
         x_begin and x_end [m], crust_change and surface_change [m] (largest ones in the window), strain (mean of the
         largest strain of the crust of each column) and deformed (bool).
     '''
-    density = xr.open_dataset(f"{model_path}/density.nc", cache=False, engine="h5netcdf")["density"]
-    temperature = xr.open_dataset(f"{model_path}/temperature.nc", cache=False, engine="h5netcdf")["temperature"]
-    surface = xr.open_dataset(f"{model_path}/surface.nc", cache=False, engine="h5netcdf")["surface"]
-    strain = xr.open_dataset(f"{model_path}/strain.nc", cache=False, engine="h5netcdf")["strain"]
+    density = open_tapioca(model_path, "density", cache=False)["density"]
+    temperature = open_tapioca(model_path, "temperature", cache=False)["temperature"]
+    surface = open_tapioca(model_path, "surface", cache=False)["surface"]
+    strain = open_tapioca(model_path, "strain", cache=False)["strain"]
 
     x = density.x.values.astype(float)
     z = density.z.values.astype(float)
@@ -2070,8 +2148,8 @@ def plot_property(dataset, prop, xlims, ylims, model_path,
     Parameters
     ----------
     dataset: :class:`xarray.Dataset`
-        Dataset containing mandyoc data for a single time step, read from the .nc files created by tapioca
-        (strain.nc, temperature.nc, density.nc, Phi.nc, ...): data (z, x), x from 0 to Lx and z from -Lz to 0 [m].
+        Dataset containing mandyoc data for a single time step, read from the .zarr stores (.nc files of tapioca converted by nc2zarr.py)
+        (strain.zarr, temperature.zarr, density.zarr, Phi.zarr, ...): data (z, x), x from 0 to Lx and z from -Lz to 0 [m].
     
     prop: str
         Property from mandyoc.
@@ -2083,8 +2161,8 @@ def plot_property(dataset, prop, xlims, ylims, model_path,
         List with the limits of y axis
 
     model_path: str
-        Path to model (with lithology.nc for prop='lithology', surface.nc for prop='surface' with
-        topo_from_density=False and particles_trajectories.nc for plot_particles=True)
+        Path to model (with lithology.zarr for prop='lithology', surface.zarr for prop='surface' with
+        topo_from_density=False and particles_trajectories.zarr for plot_particles=True)
 
     lithology_colors: str or list
         Colors of the Mandyoc layer codes for prop='lithology': a key of LITHOLOGY_COLORS ('double_keel',
@@ -2157,8 +2235,8 @@ def plot_property(dataset, prop, xlims, ylims, model_path,
     air = dataset.density.values < 1200.0 if "density" in dataset else np.zeros((Nz, Nx), dtype=bool)
 
     def tapioca_surface():
-        '''surface.nc of the time step of dataset [km], in the x of the mesh (surface.nc has more points)'''
-        surface = xr.open_dataset(f"{model_path}/surface.nc")
+        '''surface.zarr of the time step of dataset [km], in the x of the mesh (surface.zarr has more points)'''
+        surface = open_tapioca(model_path, "surface")
         surface = surface.surface.isel(time=int(np.where(surface.step.values == int(dataset.step))[0][0]))
         return np.interp(xi*1.0e3, surface.x.values, surface.values)
     
@@ -2339,7 +2417,7 @@ def plot_property(dataset, prop, xlims, ylims, model_path,
     elif(prop == 'surface'):
         ax.plot(xi, data, alpha = 1, linewidth = 2.0, color = "blueviolet")
         
-    elif(prop == 'lithology'): #lithology.nc (Mandyoc layer codes) shaded by the strain
+    elif(prop == 'lithology'): #lithology.zarr (Mandyoc layer codes) shaded by the strain
         colors = get_lithology_colors(model_path, lithology_colors)
 
         litho = read_lithology(model_path, int(dataset.step)) #5 times finer mesh, first row at the bottom
@@ -2370,8 +2448,8 @@ def plot_property(dataset, prop, xlims, ylims, model_path,
     
     if(plot_particles == True):
         if(prop != 'surface'):
-            #particles of the time step of dataset from particles_trajectories.nc (tapioca); -999 where the particle does not exist
-            particles = xr.open_dataset(f"{model_path}/particles_trajectories.nc")
+            #particles of the time step of dataset from particles_trajectories.zarr (tapioca); -999 where the particle does not exist
+            particles = open_tapioca(model_path, "particles_trajectories")
             particles = particles.isel(time=int(np.where(particles.step.values == int(dataset.step))[0][0]))
             exists = particles["x"].values != -999.0
             data_x = particles["x"].values[exists]

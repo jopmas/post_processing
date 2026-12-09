@@ -1,12 +1,12 @@
 # post_processing
 
 **Scripts and notebooks to post-process [Mandyoc](https://github.com/ggciag/mandyoc) models from the NetCDF files
-created by [tapIOca](https://github.com/ggciag/tapioca).**
+created by [tapIOca](https://github.com/ggciag/tapioca), converted to Zarr.**
 
 ## About
 
-The scripts read only the `.nc` files created by the Julia scripts of tapIOca (`meshes2netcdf.jl` and
-`particles2netcdf.jl`): particle tracking (P-T-t paths), frames and videos of the lithology, and measurements of
+The scripts read the `.zarr` stores of the `.nc` files created by the Julia scripts of tapIOca (`meshes2netcdf.jl`
+and `particles2netcdf.jl`), converted by `nc2zarr.py`: particle tracking (P-T-t paths), frames and videos of the lithology, and measurements of
 the crust (crustal thickness and width of the rifted margins).
 
 ## User guide
@@ -25,7 +25,7 @@ the crust (crustal thickness and width of the rifted margins).
 
 ## References
 
-- [Data format](references/data_format.md): structure of the tapioca `.nc` files and of `_track_xzPT_all_steps.nc`.
+- [Data format](references/data_format.md): structure of the `.zarr` stores (tapioca files) and of `_track_xzPT_all_steps.zarr`.
 - [`functions/mandyocIO.py`](references/mandyocIO.md): overview of the functions.
 - [API](references/api.md): docstrings of the functions of `functions/mandyocIO.py`.
 

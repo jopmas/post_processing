@@ -70,6 +70,8 @@ from functions.mandyocIO import (  # noqa: E402
     SEDIMENT_COLORS,
     get_layer_roles,
     get_lithology_colors,
+    open_tapioca,
+    write_zarr,
 )
 from functions.seismic_section_flowchart import plot_flowchart  # noqa: E402
 from functions.tremelique_parallel import (  # noqa: E402
@@ -241,7 +243,7 @@ PROPAGATOR = "devito"
 #   initial surface.
 #
 # The seafloor (top of the solid, sediments included) comes from
-# `surface.nc` (25 m sampling), which is much smoother than the boundary of
+# `surface.zarr` (25 m sampling), which is much smoother than the boundary of
 # the air in the lithology grid. Land above sea level is cut off.
 #
 # **Layer roles.** The seismic properties depend on what each Mandyoc layer
@@ -266,7 +268,7 @@ PROPAGATOR = "devito"
 # %%
 def load(name):
     """One time step of a Mandyoc field, cropped around the window."""
-    da = xr.open_dataset(DATA / f"{name}.nc")[name].sel(time=TIME, method="nearest")
+    da = open_tapioca(DATA, name)[name].sel(time=TIME, method="nearest")
     return da.sel(x=slice(X0 - 20e3, X1 + 20e3),
                   z=slice(-(AIR + ZMAX + 20e3), None)).load()  # fmt: skip
 
@@ -297,12 +299,12 @@ for role, codes in LAYER_ROLES.items():
     shown = codes if len(codes) <= 6 else f"{codes[0]}–{codes[-1]} ({len(codes)} codes)"
     print(f"{role:>20}: {shown}")
 
-surf_all = xr.open_dataset(DATA / "surface.nc").surface
+surf_all = open_tapioca(DATA, "surface").surface
 surf = surf_all.sel(time=TIME, method="nearest").load()
 water_codes = LAYER_ROLES.get("water", [])
 water_top = None
 if SEA_LEVEL == "auto" and water_codes:
-    full = xr.open_dataset(DATA / "lithology.nc").lithology.sel(time=TIME, method="nearest")
+    full = open_tapioca(DATA, "lithology").lithology.sel(time=TIME, method="nearest")
     is_water = full.isin(water_codes)
     if bool(is_water.any()):  # median over the columns of the top of the water
         water_top = float(full.z.where(is_water).max("z").median())
@@ -428,11 +430,11 @@ def plot_units(ax, units, faults, extent, bands=None):
 #    create spurious diffractions. Inside the sediments, the code of each
 #    deposited layer (its age) is interpolated in the same smooth way, so the
 #    layers keep their geometry (onlaps, wedges).
-# 2. **Water** fills everything above the seafloor (`surface.nc`) and below
+# 2. **Water** fills everything above the seafloor (`surface.zarr`) and below
 #    sea level, whether or not the scenario has a water layer.
 # 3. **Density** `rho0 (1 − α T)`, with `rho0` from `interfaces.txt` and α
 #    from `param.txt`, i.e. the same thermal expansion used by Mandyoc.
-#    `density.nc` is not used directly because it is on the 1 km mesh and
+#    `density.zarr` is not used directly because it is on the 1 km mesh and
 #    smears contacts.
 # 4. **Vp** per role with a temperature correction: hot mantle under the
 #    rift is slower than cold mantle, as observed in refraction data. The
@@ -1013,15 +1015,15 @@ def reverse_time_migration(data, dt):
 # The two tremelique runs above take most of the time of this notebook
 # (minutes to an hour, depending on the zoom): every time step updates every
 # cell of the grid, thousands of times, twice. Their results are saved in
-# `_output/seismic_section_parallel_zoom_<window>.nc` (NetCDF, readable with
-# `xarray.open_dataset`), together with the parameters that produced them.
+# `_output/seismic_section_parallel_zoom_<window>.zarr` (Zarr, readable with
+# `xarray.open_zarr`), together with the parameters that produced them.
 # When the notebook runs again with the **same parameters**, the file is
 # loaded instead; if any parameter changed, the simulations run again and
 # the file is overwritten. Set `RERUN = True` to force the simulations.
 
 # %%
 RERUN = False
-ZOOM_FILE = OUTPUT / f"seismic_section_parallel_zoom_{ZOOM_TAG}.nc"
+ZOOM_FILE = OUTPUT / f"seismic_section_parallel_zoom_{ZOOM_TAG}.zarr"
 # Everything that changes the zoom results
 PARAMETERS = json.dumps(dict(
     TIME=TIME, SEED=SEED, SMOOTH=SMOOTH, ALPHA=ALPHA, DVPDT=DVPDT,
@@ -1038,7 +1040,7 @@ PARAMETERS = json.dumps(dict(
 
 cached = None
 if ZOOM_FILE.exists() and not RERUN:
-    cached = xr.load_dataset(ZOOM_FILE)
+    cached = xr.open_zarr(ZOOM_FILE).load()
     if cached.attrs.get("parameters") != PARAMETERS:
         print(f"{ZOOM_FILE.name}: parameters changed, running the simulations again")
         cached = None
@@ -1082,7 +1084,7 @@ else:
     unmigrated, migrated = cached["unmigrated"].values, cached["migrated"].values
 
 if cached is None:  # save the processed results of the zoom
-    xr.Dataset(
+    zoom_dataset = xr.Dataset(
         {
             "image": (("depth", "x"), image.astype(np.float32),
                       {"long_name": "RTM depth image"}),
@@ -1102,8 +1104,8 @@ if cached is None:  # save the processed results of the zoom
         },
         attrs={"dt": dt, "F_CUT": F_CUT, "parameters": PARAMETERS,
                "scenario": str(DATA), "model_time_Myr": float(lith.time)},
-    ).to_netcdf(ZOOM_FILE, encoding={v: {"zlib": True, "complevel": 1} for v in
-                                     ("image", "unmigrated", "migrated", "convolutional")})  # fmt: skip
+    )
+    write_zarr(zoom_dataset, str(ZOOM_FILE))
     print(f"saved {ZOOM_FILE}")
 tlim = (ZOOM_T0, ZOOM_T0 + ZOOM_TLEN)
 

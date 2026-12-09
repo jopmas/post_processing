@@ -1,20 +1,20 @@
 # Workflow
 
-Every step runs in the folder of the scenario: the scripts read the `.nc` files from the current folder and write
-their outputs there (`_track_xzPT_all_steps.nc`, `_output/`).
+Every step runs in the folder of the scenario: the scripts read the `.zarr` stores from the current folder and write
+their outputs there (`_track_xzPT_all_steps.zarr`, `_output/`).
 
 ```mermaid
 flowchart TD
     mandyoc["Mandyoc outputs (*.txt)"]
     organize["0_organize_outputs.sh"]
-    meshes["meshes2netcdf.jl"]
-    particles["particles2netcdf.jl &lt;reference_step&gt;"]
-    meshnc["Mesh fields (*.nc)<br/>temperature, pressure, density,<br/>strain, lithology, Phi, ..."]
-    partnc["particles_trajectories.nc"]
+    meshes["meshes2netcdf.jl + nc2zarr.py"]
+    particles["particles2netcdf.jl &lt;reference_step&gt;<br/>+ nc2zarr.py"]
+    meshnc["Mesh fields (*.zarr)<br/>temperature, pressure, density,<br/>strain, lithology, Phi, ..."]
+    partnc["particles_trajectories.zarr"]
     track["track_particles_nc_dk.py<br/>track_particles_nc_rft.py"]
     frames["frames_generator.py"]
     geometries["Geometries.ipynb"]
-    tracknc["_track_xzPT_all_steps.nc"]
+    tracknc["_track_xzPT_all_steps.zarr"]
     ptt["plot_PTT_frames_dk.py<br/>plot_PTT_frames_rft.py"]
     output["_output/<br/>frames, videos and gifs"]
     figure["Figure of the instants,<br/>crustal thickness and margins"]
@@ -49,7 +49,7 @@ Orange: scripts of tapioca; green: scripts and notebook of this repository; blue
 The Julia scripts of tapioca read the text files of Mandyoc organized in sub-folders (`time/`, `density/`,
 `lithos/`, `steps/`, ...). Use `0_organize_outputs.sh` of tapioca (`src/postrunning/`) to move them.
 
-## 2. Convert the outputs to NetCDF
+## 2. Convert the outputs to NetCDF and Zarr
 
 ```
 julia -t 14 ~/opt/tapioca/src/postrunning/meshes2netcdf.jl ${PWD}
@@ -67,6 +67,15 @@ creates `particles_trajectories.nc`, with the trajectories of the particles that
 The tracking scripts select particles in the final step of the tracking, so use that step as reference to have
 all of them in the file (the scripts print a warning otherwise). The reference step must be given.
 
+The scripts read Zarr stores: convert the `.nc` files with
+
+```
+python ~/opt/post_processing/nc2zarr.py ${PWD} --remove-nc
+```
+
+(`<name>.nc` -> `<name>.zarr`; `--remove-nc` removes each `.nc` after its store is checked). The stores written by
+Mandyoc with `zarr_output = True` are read directly.
+
 See [Data format](../references/data_format.md).
 
 ## 3. Track the particles
@@ -76,7 +85,7 @@ python ~/opt/post_processing/thermobarometry/track_particles_nc_dk.py    # doubl
 python ~/opt/post_processing/thermobarometry/track_particles_nc_rft.py   # rifting models
 ```
 
-create `_track_xzPT_all_steps.nc`. See [Particle tracking](tracking.md).
+create `_track_xzPT_all_steps.zarr`. See [Particle tracking](tracking.md).
 
 ## 4. Frames and videos
 

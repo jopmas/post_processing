@@ -8,7 +8,9 @@
 #     tapioca; nothing to do if they are already organized)            #
 #  3. creates the .nc files with the Julia scripts of tapioca          #
 #     (meshes2netcdf.jl, and particles2netcdf.jl with the last step as #
-#     reference step if there are particles)                           #
+#     reference step if there are particles) and converts them to      #
+#     .zarr stores with nc2zarr.py (the .nc files are removed after    #
+#     each store is checked)                                           #
 #  4. removes the extracted folders of the outputs (the zip is kept)   #
 #  5. snapshots of the scenario (plot_snapshots.py)                    #
 #  6. frames and video of the lithology (frames_generator.py)          #
@@ -37,8 +39,8 @@ SCENARIO_DIR="$(dirname "$ZIP_FILE")"
 OUTPUT_FOLDERS=(time density heat pressure surface strain_rate strain temperature viscosity velocity
                 thermal_diffusivity X_depletion Phi dPhi lithos steps)
 
-# Files needed by the snapshots and the video (checked before removing the extracted folders)
-NEEDED_FILES=(temperature.nc density.nc strain.nc lithology.nc)
+# Stores needed by the snapshots and the video (checked before removing the extracted folders)
+NEEDED_FILES=(temperature.zarr density.zarr strain.zarr lithology.zarr)
 
 if [ ! -f "$ZIP_FILE" ]; then
     echo "File not found: $ZIP_FILE"
@@ -67,9 +69,12 @@ else
     echo "No steps/ folder: particles_trajectories.nc is not created"
 fi
 
+echo "========== 3b. Converting the .nc files to .zarr"
+python "$POST_DIR/nc2zarr.py" "$SCENARIO_DIR" --remove-nc
+
 for file in "${NEEDED_FILES[@]}"; do
-    if [ ! -f "$file" ]; then
-        echo "$file was not created (check export_lithology = True in param.txt for lithology.nc)."
+    if [ ! -d "$file" ]; then
+        echo "$file was not created (check export_lithology = True in param.txt for lithology.zarr)."
         echo "Stopping before removing the extracted folders."
         exit 1
     fi

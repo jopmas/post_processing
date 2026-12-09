@@ -5,13 +5,13 @@
 1. select particles in the final step of the tracking: particles above `h_air + search_thickness` (depth below the
    top of the model), between `x_begin` and `x_end`, that are not air (and not asthenosphere, unless
    `take_asthenosphere = True`);
-2. read the positions of these particles in every step from `particles_trajectories.nc`;
-3. interpolate (bilinear) the pressure and the temperature of `pressure.nc` and `temperature.nc` at the positions;
-4. write `_track_xzPT_all_steps.nc` (see [Data format](../references/data_format.md)), one text file per step
+2. read the positions of these particles in every step from `particles_trajectories.zarr`;
+3. interpolate (bilinear) the pressure and the temperature of `pressure.zarr` and `temperature.zarr` at the positions;
+4. write `_track_xzPT_all_steps.zarr` (see [Data format](../references/data_format.md)), one text file per step
    (`track_xzPT_step_<step>.txt`, zipped in `track_<model>.zip` and then removed) and, for double keel models,
    `infos_track_<model>.txt`.
 
-Input files: `temperature.nc`, `pressure.nc` and `particles_trajectories.nc`, created with the final step of the
+Input files: `temperature.zarr`, `pressure.zarr` and `particles_trajectories.zarr`, created with the final step of the
 tracking as reference step (see [Workflow](workflow.md)).
 
 ## Settings
@@ -36,6 +36,6 @@ The settings depend on the name of the model: `take_asthenosphere = True` for mo
 
 ## Notes
 
-- `particles_trajectories.nc` has `-999` where a particle does not exist: the positions, P and T are `NaN` there.
-- The positions are read before the `pymp` block, since NetCDF/HDF5 files must not be read by processes forked
+- `particles_trajectories.zarr` has `-999` where a particle does not exist: the positions, P and T are `NaN` there.
+- The positions are read before the `pymp` block, since the files must not be read by processes forked
   after opening them.

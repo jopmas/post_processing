@@ -31,7 +31,7 @@ sys.path.append(os.path.abspath(path_to_functions))
 
 if '' in sys.path:
     sys.path.remove('')
-from functions.mandyocIO import plot_strain_legend, get_lithology_colors, get_layer_roles, COLOR_SED, get_layers_legend, layers_legend_layout, plot_layers_legend
+from functions.mandyocIO import plot_strain_legend, get_lithology_colors, get_layer_roles, COLOR_SED, get_layers_legend, layers_legend_layout, plot_layers_legend, open_tapioca, tapioca_exists
 
 ####################################################################################################################################
 #Options of the command line: the settings below are used for the options that are not given
@@ -54,15 +54,15 @@ if not os.path.isdir(output_path):
 
 plot_isotherms = True
 # plot_isotherms = False
-plot_melt = 'auto' #only if the model has melt (Phi.nc and dPhi.nc, with melt in the last step), see model_has_melt
+plot_melt = 'auto' #only if the model has melt (Phi.zarr and dPhi.zarr, with melt in the last step), see model_has_melt
 # plot_melt = True
 # plot_melt = False
 
 def model_has_melt(model_path):
-    '''True if the model has Phi.nc and dPhi.nc (tapioca) and melt (Phi > 0 out of the air) in the last step'''
-    if not (os.path.isfile(f"{model_path}/Phi.nc") and os.path.isfile(f"{model_path}/dPhi.nc")):
+    '''True if the model has Phi.zarr and dPhi.zarr (tapioca) and melt (Phi > 0 out of the air) in the last step'''
+    if not (tapioca_exists(model_path, "Phi") and tapioca_exists(model_path, "dPhi")):
         return False
-    with xr.open_dataset(f"{model_path}/Phi.nc") as melt_file, xr.open_dataset(f"{model_path}/density.nc") as density_file:
+    with open_tapioca(model_path, "Phi") as melt_file, open_tapioca(model_path, "density") as density_file:
         melt_last = melt_file["Phi"].isel(time=-1).values
         air = density_file["density"].isel(time=-1).values < 1200.0 #tapioca keeps the values in the air
     return bool(np.nanmax(np.where(air, 0.0, melt_last)) > 0.0)
@@ -71,14 +71,14 @@ if(args.plot_melt is not None):
     plot_melt = args.plot_melt
 if(plot_melt == 'auto'):
     plot_melt = model_has_melt(model_path)
-    print(f"Melt: {'found, plotting it' if plot_melt else 'not found (no Phi.nc/dPhi.nc or no melt), not plotting it'}")
+    print(f"Melt: {'found, plotting it' if plot_melt else 'not found (no Phi.zarr/dPhi.zarr or no melt), not plotting it'}")
 
 #########################################
 # Get domain informations               #
 #########################################
 
 #tapioca files: data (time, z, x), x from 0 to Lx and z from -Lz to 0 [m]
-with xr.open_dataset(f"{model_path}/strain.nc") as mesh:
+with open_tapioca(model_path, "strain") as mesh:
     Nx = int(mesh.sizes["x"])
     Nz = int(mesh.sizes["z"])
     Lx = float(mesh.x.values[-1] - mesh.x.values[0])
@@ -91,8 +91,8 @@ z = np.linspace(-Lz/1000.0, 0, Nz)
 xx, zz  = np.meshgrid(x, z)
 print(f'nx, nz, times: {Nx}, {Nz}, {len(times)}')
 
-#lithology.nc may have a mesh different from the other files (e.g. finer): its own x and dz are used for the thickness
-with xr.open_dataset(f"{model_path}/lithology.nc") as mesh_lithology:
+#lithology.zarr may have a mesh different from the other files (e.g. finer): its own x and dz are used for the thickness
+with open_tapioca(model_path, "lithology") as mesh_lithology:
     x_lithology = (mesh_lithology.x.values - mesh_lithology.x.values[0])/1000.0 #km
     dz_lithology = float(abs(mesh_lithology.z.values[1] - mesh_lithology.z.values[0]))/1000.0 #km
     dx_lithology = float(abs(mesh_lithology.x.values[1] - mesh_lithology.x.values[0]))/1000.0 #km
@@ -112,7 +112,7 @@ make_gifs = True
 zip_files = True
 # zip_files = False
 
-#lithology.nc from tapioca has the Mandyoc layer codes (order of the layers in interfaces.txt, 0 = bottom layer).
+#lithology.zarr from tapioca has the Mandyoc layer codes (order of the layers in interfaces.txt, 0 = bottom layer).
 #Each code gets the color of its layer (LITHOLOGY_COLORS of functions/mandyocIO.py).
 lithology_colors = 'auto' #any number of layers: colors from the names of the layers (infos_*.txt), see get_lithology_colors
 # lithology_colors = 'accordion' #models with a basaltic layer (rho = 2900 kg/m3) below the air (e.g. AR models)
@@ -174,7 +174,7 @@ id_model = 1
 prefix = f"{model_name}_lithology_{'MeltThickness' if plot_melt else 'Thickness'}" #frames, video and gif
 
 def plot_lithology_frame(axs, i):
-    '''Lithology of lithology.nc shaded by the strain, isotherms and melt of the time step i, as in frames_generator.py'''
+    '''Lithology of lithology.zarr shaded by the strain, isotherms and melt of the time step i, as in frames_generator.py'''
     air = density.isel(time=i).values < 1200.0 #tapioca keeps the values in the air: set them to zero there
 
     axs.imshow(lithology.isel(time=i).values[::-1, :], aspect='auto', extent=(0, Lx/1000, -Lz/1000+40, 40), cmap=cmap, vmin=-0.5, vmax=len(colors)-0.5, alpha=1.0)
@@ -222,13 +222,13 @@ print("Generating frames...")
 
 with pymp.Parallel() as p:
     for chunk_start in p.range(start, end, chunk_size):
-        lithology = xr.open_dataset("lithology.nc", cache=False, engine="h5netcdf")["lithology"]
-        strain = xr.open_dataset("strain.nc", cache=False, engine="h5netcdf")["strain"]
-        temperature = xr.open_dataset("temperature.nc", cache=False, engine="h5netcdf")["temperature"]
-        density = xr.open_dataset("density.nc", cache=False, engine="h5netcdf")["density"] #used to remove the values in the air
+        lithology = open_tapioca(model_path, "lithology", cache=False)["lithology"]
+        strain = open_tapioca(model_path, "strain", cache=False)["strain"]
+        temperature = open_tapioca(model_path, "temperature", cache=False)["temperature"]
+        density = open_tapioca(model_path, "density", cache=False)["density"] #used to remove the values in the air
         if(plot_melt):
-            incremental_melt = xr.open_dataset("dPhi.nc", cache=False, engine="h5netcdf")["dPhi"]
-            melt = xr.open_dataset("Phi.nc", cache=False, engine="h5netcdf")["Phi"]
+            incremental_melt = open_tapioca(model_path, "dPhi", cache=False)["dPhi"]
+            melt = open_tapioca(model_path, "Phi", cache=False)["Phi"]
 
         for i in range(chunk_start, min(chunk_start + chunk_size, end)):
             steps_model = steps[i]

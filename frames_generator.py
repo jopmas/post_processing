@@ -33,7 +33,7 @@ sys.path.append(os.path.abspath(path_to_functions))
 
 if '' in sys.path:
     sys.path.remove('')
-from functions.mandyocIO import change_dataset, plot_property, plot_strain_legend, get_lithology_colors, read_tapioca_datasets, get_layer_roles, COLOR_SED, get_layers_legend, layers_legend_layout, plot_layers_legend
+from functions.mandyocIO import change_dataset, plot_property, plot_strain_legend, get_lithology_colors, read_tapioca_datasets, get_layer_roles, COLOR_SED, get_layers_legend, layers_legend_layout, plot_layers_legend, open_tapioca, tapioca_exists
 
 ####################################################################################################################################
 #Options of the command line: the settings below are used for the options that are not given
@@ -62,16 +62,16 @@ if not os.path.isdir(output_path):
 
 plot_isotherms = True
 # plot_isotherms = False
-plot_melt = 'auto' #only if the model has melt (Phi.nc and dPhi.nc, with melt in the last step), see model_has_melt
+plot_melt = 'auto' #only if the model has melt (Phi.zarr and dPhi.zarr, with melt in the last step), see model_has_melt
 # plot_melt = True
 # plot_melt = False
 plot_particles=False
 
 def model_has_melt(model_path):
-    '''True if the model has Phi.nc and dPhi.nc (tapioca) and melt (Phi > 0 out of the air) in the last step'''
-    if not (os.path.isfile(f"{model_path}/Phi.nc") and os.path.isfile(f"{model_path}/dPhi.nc")):
+    '''True if the model has Phi.zarr and dPhi.zarr (tapioca) and melt (Phi > 0 out of the air) in the last step'''
+    if not (tapioca_exists(model_path, "Phi") and tapioca_exists(model_path, "dPhi")):
         return False
-    with xr.open_dataset(f"{model_path}/Phi.nc") as melt_file, xr.open_dataset(f"{model_path}/density.nc") as density_file:
+    with open_tapioca(model_path, "Phi") as melt_file, open_tapioca(model_path, "density") as density_file:
         melt_last = melt_file["Phi"].isel(time=-1).values
         air = density_file["density"].isel(time=-1).values < 1200.0 #tapioca keeps the values in the air
     return bool(np.nanmax(np.where(air, 0.0, melt_last)) > 0.0)
@@ -80,7 +80,7 @@ if(args.plot_melt is not None):
     plot_melt = args.plot_melt
 if(plot_melt == 'auto'):
     plot_melt = model_has_melt(model_path)
-    print(f"Melt: {'found, plotting it' if plot_melt else 'not found (no Phi.nc/dPhi.nc or no melt), not plotting it'}")
+    print(f"Melt: {'found, plotting it' if plot_melt else 'not found (no Phi.zarr/dPhi.zarr or no melt), not plotting it'}")
 
 
 if("4" in model_name and "0" in model_name):
@@ -107,7 +107,7 @@ datasets = [#Properties from mandyoc. Comment/uncomment to select properties of 
 properties = [#Properties from mandyoc. Comment/uncomment to select which ones you would like to plot
             #  'density',
             #  'radiogenic_heat',
-             'lithology', #default: lithology.nc shaded by the strain
+             'lithology', #default: lithology.zarr shaded by the strain
             #  'pressure',
             #  'strain',
             #  'strain_rate',
@@ -117,7 +117,7 @@ properties = [#Properties from mandyoc. Comment/uncomment to select which ones y
             #  'viscosity'
              ]
 #'lithology' is plotted by this script; the other properties are plotted with plot_property (functions/mandyocIO.py),
-#reading <property>.nc (heat.nc for radiogenic_heat). One set of frames, video and gif per property.
+#reading <property>.zarr (heat.zarr for radiogenic_heat). One set of frames, video and gif per property.
 if(args.prop is not None):
     properties = list(dict.fromkeys(args.prop))
 print(f"Properties: {properties}")
@@ -176,20 +176,20 @@ for item in to_remove:
 #     dataset.velocity_z[:] = dataset.velocity_z[:] / v_max
 
 # if ('lithology' in properties):
-# lithology_dataset = xr.open_dataset(f"{model_path}/_lithology.nc")
-# strain_dataset = xr.open_dataset(f"{model_path}/_strain.nc")
-# temperature_dataset = xr.open_dataset(f"{model_path}/_temperature.nc")
+# lithology_dataset = open_tapioca(model_path, "_lithology")
+# strain_dataset = open_tapioca(model_path, "_strain")
+# temperature_dataset = open_tapioca(model_path, "_temperature")
 
 # if(plot_melt):
-#     Phi_dataset = xr.open_dataset(f"{model_path}/_melt.nc")
-#     dPhi_dataset = xr.open_dataset(f"{model_path}/_incremental_melt.nc")
+#     Phi_dataset = open_tapioca(model_path, "_melt")
+#     dPhi_dataset = open_tapioca(model_path, "_incremental_melt")
 
 #########################################
 # Get domain and particles informations #
 #########################################
 
 #tapioca files: data (time, z, x), x from 0 to Lx and z from -Lz to 0 [m]
-with xr.open_dataset(f"{model_path}/strain.nc") as mesh:
+with open_tapioca(model_path, "strain") as mesh:
     Nx = int(mesh.sizes["x"])
     Nz = int(mesh.sizes["z"])
     Lx = float(mesh.x.values[-1] - mesh.x.values[0])
@@ -206,7 +206,7 @@ plot_colorbar = True
 h_air = 40.0
 
 start = 0
-end = int(xr.open_dataset(f"{model_path}/strain.nc").time.size)
+end = int(open_tapioca(model_path, "strain").time.size)
 step = 1
 
 make_videos = True
@@ -225,11 +225,11 @@ color_lower_crust='xkcd:brown'
 color_incremental_melt = 'xkcd:bright pink'
 color_depleted_mantle='xkcd:bright purple'
 #air/crust interface of the properties plotted with plot_property (not 'lithology'):
-#False: from surface.nc (topography of Mandyoc); True: from the density (density.nc)
+#False: from surface.zarr (topography of Mandyoc); True: from the density (density.zarr)
 topo_from_density = False
 # topo_from_density = True
-if(not topo_from_density and not os.path.isfile(f"{model_path}/surface.nc")):
-    print("No surface.nc: the air/crust interface is taken from the density (density.nc).")
+if(not topo_from_density and not tapioca_exists(model_path, "surface")):
+    print("No surface.zarr: the air/crust interface is taken from the density (density.zarr).")
     topo_from_density = True
 
 linewidth = 0.1
@@ -249,7 +249,7 @@ color_lit = (155./cr,194./cr,155./cr) # 1
 color_ast = (207./cr,226./cr,205./cr) # 0
 
 
-#lithology.nc from tapioca has the Mandyoc layer codes (order of the layers in interfaces.txt, 0 = bottom layer).
+#lithology.zarr from tapioca has the Mandyoc layer codes (order of the layers in interfaces.txt, 0 = bottom layer).
 #Each code gets the color of its layer (LITHOLOGY_COLORS of functions/mandyocIO.py).
 lithology_colors = 'auto' #any number of layers: colors from the names of the layers (infos_*.txt), see get_lithology_colors
 # lithology_colors = 'accordion' #models with a basaltic layer (rho = 2900 kg/m3) below the air (e.g. AR models)
@@ -282,17 +282,17 @@ layers_legend_ncol, layers_legend_height = layers_legend_layout(layers_legend, f
 cmap = ListedColormap(colors)
 np.seterr(divide='ignore')
 # time = time[::-1]
-steps = np.array(xr.open_dataset(f"{model_path}/strain.nc").step.values)
-times = np.array(xr.open_dataset(f"{model_path}/strain.nc").time.values)
+steps = np.array(open_tapioca(model_path, "strain").step.values)
+times = np.array(open_tapioca(model_path, "strain").time.values)
 print(f'nx, nz, times: {Nx}, {Nz}, {len(times)}, type')
 fig_format = 'jpeg'
 
 # Files from tapioca keep the raw values in the air (density < 1200 kg/m3): they are set to zero to not be plotted
 def worker(i):
-    lithology = xr.open_dataset("lithology.nc", cache=False, engine="h5netcdf")["lithology"].isel(time=i).values[::-1,:]
-    density = xr.open_dataset("density.nc", cache=False, engine="h5netcdf")["density"].isel(time=i).values
-    strain  = np.where(density < 1200.0, 0.0, xr.open_dataset("strain.nc", cache=False, engine="h5netcdf")["strain"].isel(time=i).values)[::-1,:]
-    temperature = xr.open_dataset("temperature.nc", cache=False, engine="h5netcdf")["temperature"].isel(time=i).values
+    lithology = open_tapioca(model_path, "lithology", cache=False)["lithology"].isel(time=i).values[::-1,:]
+    density = open_tapioca(model_path, "density", cache=False)["density"].isel(time=i).values
+    strain  = np.where(density < 1200.0, 0.0, open_tapioca(model_path, "strain", cache=False)["strain"].isel(time=i).values)[::-1,:]
+    temperature = open_tapioca(model_path, "temperature", cache=False)["temperature"].isel(time=i).values
     return lithology, strain, temperature
 
 A = np.zeros((100, 10))
@@ -332,8 +332,8 @@ def frame_prefix(prop):
         prefix = f"{prefix}_MeltFrac"
     return prefix
 
-#properties plotted with plot_property and the .nc files that it needs
-#(density: air and topography; temperature: isotherms; Phi.nc and dPhi.nc: melt)
+#properties plotted with plot_property and the .zarr stores that it needs
+#(density: air and topography; temperature: isotherms; Phi.zarr and dPhi.zarr: melt)
 other_properties = [prop for prop in properties if prop != 'lithology']
 variables = ['density', 'temperature']
 variables += [prop for prop in other_properties if prop not in ['temperature_anomaly', 'surface']]
@@ -341,7 +341,7 @@ if(plot_melt):
     variables += ['melt', 'incremental_melt']
 
 def plot_lithology_frame(axs, i):
-    '''Lithology of lithology.nc shaded by the strain, isotherms and melt of the time step i (prop = 'lithology')'''
+    '''Lithology of lithology.zarr shaded by the strain, isotherms and melt of the time step i (prop = 'lithology')'''
     air = density.isel(time=i).values < 1200.0 #tapioca keeps the values in the air: set them to zero there
 
     axs.imshow(lithology.isel(time=i).values[::-1, :], aspect='auto', extent=(0, Lx/1000, -Lz/1000+40, 40), cmap=cmap, vmin=-0.5, vmax=len(colors)-0.5, alpha=1.0)
@@ -383,16 +383,16 @@ with pymp.Parallel() as p:
     # for i in p.range(start, end-step, step):
     for chunk_start in p.range(start, end, chunk_size):
         if('lithology' in properties):
-            lithology = xr.open_dataset("lithology.nc", cache=False, engine="h5netcdf")["lithology"]
-            strain = xr.open_dataset("strain.nc", cache=False, engine="h5netcdf")["strain"]
-            temperature = xr.open_dataset("temperature.nc", cache=False, engine="h5netcdf")["temperature"]
-            density = xr.open_dataset("density.nc", cache=False, engine="h5netcdf")["density"] #used to remove the values in the air
+            lithology = open_tapioca(model_path, "lithology", cache=False)["lithology"]
+            strain = open_tapioca(model_path, "strain", cache=False)["strain"]
+            temperature = open_tapioca(model_path, "temperature", cache=False)["temperature"]
+            density = open_tapioca(model_path, "density", cache=False)["density"] #used to remove the values in the air
             if(plot_melt):
-                incremental_melt = xr.open_dataset("dPhi.nc", cache=False, engine="h5netcdf")["dPhi"]
-                melt = xr.open_dataset("Phi.nc", cache=False, engine="h5netcdf")["Phi"]
+                incremental_melt = open_tapioca(model_path, "dPhi", cache=False)["dPhi"]
+                melt = open_tapioca(model_path, "Phi", cache=False)["Phi"]
 
         if(len(other_properties) > 0):
-            dataset = read_tapioca_datasets(model_path, variables, cache=False, engine="h5netcdf")
+            dataset = read_tapioca_datasets(model_path, variables, cache=False)
 
         for i in range(chunk_start, min(chunk_start + chunk_size, end)):
             steps_model = steps[i] #dataset.steps.values[i]

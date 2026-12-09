@@ -1,15 +1,16 @@
 ########################################################################
 # BEFORE RUNNING THIS SCRIPT:                                          #
-#  - CREATE THE .nc FILES WITH tapioca's meshes2netcdf.jl              #
-#    (temperature.nc, pressure.nc, ...)                                #
-#  - CREATE particles_trajectories.nc WITH tapioca's                   #
+#  - CREATE THE .nc FILES WITH tapioca's meshes2netcdf.jl AND CONVERT  #
+#    THEM TO .zarr WITH nc2zarr.py                                     #
+#    (temperature.zarr, pressure.zarr, ...)                                #
+#  - CREATE particles_trajectories.zarr WITH tapioca's                   #
 #    particles2netcdf.jl                                               #
-#  - RUN THIS SCRIPT IN THE SAME FOLDER WHERE THE .nc FILES ARE        #
+#  - RUN THIS SCRIPT IN THE SAME FOLDER WHERE THE .zarr STORES ARE     #
 #                                                                      #
 # Rifting models. Same as track_particles.py, but reads the particles  #
-# from particles_trajectories.nc instead of the steps/step*.txt files  #
+# from particles_trajectories.zarr instead of the steps/step*.txt files  #
 #                                                                      #
-# particles_trajectories.nc only has the particles that exist in its   #
+# particles_trajectories.zarr only has the particles that exist in its   #
 # reference time step: create it with the final step of the tracking   #
 # (step of instant_to_take below) as reference to select all           #
 # particles there.                                                     #
@@ -25,15 +26,15 @@ multiprocessing.set_start_method('fork') #needed to run pymp in macOS arm archit
 import pymp
 
 sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))) # post_processing folder, with functions/mandyocIO.py
-from functions.mandyocIO import get_velocity, get_layer_codes
+from functions.mandyocIO import get_velocity, get_layer_codes, open_tapioca, write_zarr
 
 model_path = os.getcwd() # Get local file
 model_name = model_path.split('/')[-1]
 
 #reading datasets created by tapioca
-Tdataset = xr.open_dataset(f"{model_path}/temperature.nc") #temperature (time, z, x)
-Pdataset = xr.open_dataset(f"{model_path}/pressure.nc") #pressure (time, z, x)
-Sdataset = xr.open_dataset(f"{model_path}/particles_trajectories.nc") #particles x, z, lithology (time, id)
+Tdataset = open_tapioca(model_path, "temperature") #temperature (time, z, x)
+Pdataset = open_tapioca(model_path, "pressure") #pressure (time, z, x)
+Sdataset = open_tapioca(model_path, "particles_trajectories") #particles x, z, lithology (time, id)
 
 #getting the dimensions (tapioca: x from 0 to Lx and z from -Lz to 0 [m])
 Nx = int(Tdataset.sizes["x"])
@@ -93,18 +94,18 @@ print(f"Track particles until {instant_to_take} Myr, idx: {idx}, time idx: {Tdat
 
 print("Final step: ", step_final)
 
-#index of each step of Tdataset inside particles_trajectories.nc
+#index of each step of Tdataset inside particles_trajectories.zarr
 steps_nc = Sdataset.step.values
 ids_nc = Sdataset["id"].values #particles ids, sorted
 missing_steps = np.setdiff1d(Tdataset.step.values[:idx+1], steps_nc)
 if(missing_steps.size > 0):
-    raise ValueError(f"Steps not found in particles_trajectories.nc: {missing_steps}")
+    raise ValueError(f"Steps not found in particles_trajectories.zarr: {missing_steps}")
 
 def steps_nc_index(step):
     return int(np.where(steps_nc == step)[0][0])
 
 def particles_positions(k):
-    '''x and z [m] of all particles in the time index k of particles_trajectories.nc, NaN where the particle does not exist (-999 in the file)'''
+    '''x and z [m] of all particles in the time index k of particles_trajectories.zarr, NaN where the particle does not exist (-999 in the file)'''
     x_k = Sdataset["x"].isel(time=k).values.astype(float)
     z_k = Sdataset["z"].isel(time=k).values.astype(float)
     missing = x_k == -999.0
@@ -114,7 +115,7 @@ def particles_positions(k):
 
 reference_step = int(Sdataset.attrs["reference_timestep"])
 if(reference_step != step_final):
-    print(f"WARNING: particles_trajectories.nc was created with reference step {reference_step}, not with the final step {step_final}.")
+    print(f"WARNING: particles_trajectories.zarr was created with reference step {reference_step}, not with the final step {step_final}.")
     print(f"         Particles that do not exist in step {reference_step} cannot be selected.")
 
 #Reading the data of final step
@@ -204,7 +205,7 @@ for it, s in enumerate(Tdataset.step.values[start:end+1]):
 
 n_missing = np.count_nonzero(~np.isfinite(xtrack))
 if(n_missing > 0):
-    print(f"WARNING: {n_missing} (time, particle) positions do not exist in particles_trajectories.nc. P and T will be NaN there.")
+    print(f"WARNING: {n_missing} (time, particle) positions do not exist in particles_trajectories.zarr. P and T will be NaN there.")
 
 #We need shared pymp arrays to store data.
 ptrack = pymp.shared.array(xtrack.shape, dtype=np.float64)
@@ -271,7 +272,7 @@ ds = xr.Dataset(
     }
 )
 
-ds.to_netcdf("_track_xzPT_all_steps.nc")
+write_zarr(ds, "_track_xzPT_all_steps.zarr")
 
 
 print(f"n_tracked x len(all_time) = {n_tracked}*{len(all_time)} = {n_tracked*len(all_time)}")

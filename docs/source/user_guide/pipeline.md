@@ -1,7 +1,7 @@
 # Pipeline
 
 `pipeline.sh` post-processes a scenario from its zip file in one command: it extracts the outputs of Mandyoc,
-creates the `.nc` files with tapioca, removes the extracted folders and makes the snapshots and the video of the
+creates the `.nc` files with tapioca, converts them to `.zarr` stores, removes the extracted folders and makes the snapshots and the video of the
 scenario. The particle tracking and the P-T-t frames are not in the pipeline (see [Workflow](workflow.md)).
 
 ```
@@ -21,13 +21,13 @@ flowchart TD
     zip["scenario.zip"]
     extract["1. Extraction<br/>unzip -n (existing files are kept)"]
     organize["2. Organization<br/>0_organize_outputs.sh"]
-    netcdf["3. NetCDF<br/>meshes2netcdf.jl<br/>particles2netcdf.jl (last step as reference)"]
-    check{"temperature.nc, density.nc,<br/>strain.nc and lithology.nc<br/>were created?"}
+    netcdf["3. NetCDF and Zarr<br/>meshes2netcdf.jl<br/>particles2netcdf.jl (last step as reference)<br/>nc2zarr.py --remove-nc"]
+    check{"temperature.zarr, density.zarr,<br/>strain.zarr and lithology.zarr<br/>were created?"}
     stop["Stop: the extracted<br/>folders are kept"]
     clean["4. Cleaning<br/>removes time/, density/, lithos/, steps/, ..."]
     snapshots["5. Snapshots<br/>plot_snapshots.py"]
     video["6. Frames and video<br/>frames_generator.py"]
-    outputs["*.nc, &lt;model&gt;_snapshots_lithology.png,<br/>_output/ (zips of frames, video and gif)"]
+    outputs["*.zarr, &lt;model&gt;_snapshots_lithology.png,<br/>_output/ (zips of frames, video and gif)"]
 
     zip --> extract --> organize --> netcdf --> check
     check -- "no" --> stop
@@ -50,10 +50,11 @@ flowchart TD
 2. **Organization**: `0_organize_outputs.sh` of tapioca moves the `*.txt` outputs to sub-folders (`time/`,
    `density/`, `lithos/`, `steps/`, ...). Zips made by `zipper.sh` have the files in the root; newer zips already
    have the sub-folders, and then this step does nothing.
-3. **NetCDF**: `meshes2netcdf.jl` creates the mesh fields (`temperature.nc`, `density.nc`, `strain.nc`,
+3. **NetCDF and Zarr**: `meshes2netcdf.jl` creates the mesh fields (`temperature.nc`, `density.nc`, `strain.nc`,
    `lithology.nc`, ...). If there is a `steps/` folder, `particles2netcdf.jl` creates `particles_trajectories.nc`
-   with the last step as reference step, as the tracking scripts need.
-4. **Cleaning**: if `temperature.nc`, `density.nc`, `strain.nc` and `lithology.nc` were created, the folders of the
+   with the last step as reference step, as the tracking scripts need. `nc2zarr.py --remove-nc` converts them to
+   `.zarr` stores and removes each `.nc` file after checking its store (the pipeline stops if a store does not match).
+4. **Cleaning**: if `temperature.zarr`, `density.zarr`, `strain.zarr` and `lithology.zarr` were created, the folders of the
    outputs are removed (`time/`, `density/`, `heat/`, `pressure/`, `surface/`, `strain_rate/`, `strain/`,
    `temperature/`, `viscosity/`, `velocity/`, `thermal_diffusivity/`, `X_depletion/`, `Phi/`, `dPhi/`, `lithos/`,
    `steps/`). Otherwise the pipeline stops and keeps them. The zip and the other files are kept.
@@ -61,7 +62,7 @@ flowchart TD
 6. **Frames and video**: `frames_generator.py` makes the frames of the lithology, the video and the gif in
    `_output/` (zipped, with `zip_files = True`).
 
-`lithology.nc` is only created with `export_lithology = True` in `param.txt`.
+`lithology.zarr` is only created with `export_lithology = True` in `param.txt`.
 
 ## Snapshots (`plot_snapshots.py`)
 
@@ -86,7 +87,7 @@ python ~/opt/post_processing/plot_snapshots.py
 name in `infos_*.txt` (or in the `inputs_*.zip`), for any number of layers, see `get_lithology_colors`. Without
 `infos_*.txt`, the colors come from the number of layers (11: double keel, 7: rifting, 8: accordion, 10: SVG accordion)
 or from the densities in `interfaces.txt`. If none of them is available, set `lithology_colors` in both scripts (a key
-of `LITHOLOGY_COLORS` or a list of colors); otherwise the pipeline stops in step 5 with a message. The `.nc` files are
+of `LITHOLOGY_COLORS` or a list of colors); otherwise the pipeline stops in step 5 with a message. The `.zarr` stores are
 already created then, so set `lithology_colors` and run only the last two steps, in the folder of the scenario:
 
 ```
