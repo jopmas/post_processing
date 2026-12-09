@@ -1004,10 +1004,15 @@ def open_tapioca(model_path, name, **kwargs):
     -------
     dataset: :class:`xarray.Dataset`
     '''
+    import warnings
+
     path = tapioca_path(model_path, name)
     if(path.endswith('.zarr')):
         kwargs = {**kwargs, 'engine': 'zarr'}
-    return xr.open_dataset(path, **kwargs)
+    with warnings.catch_warnings():
+        #AppleDouble files (._*) written by macOS in the stores on exFAT
+        warnings.filterwarnings('ignore', message='Object at .* is not recognized as a component of a Zarr hierarchy')
+        return xr.open_dataset(path, **kwargs)
 
 def write_zarr(dataset, path):
     '''
@@ -1028,6 +1033,11 @@ def write_zarr(dataset, path):
     with warnings.catch_warnings():
         warnings.filterwarnings('ignore', message='Consolidated metadata')
         dataset.to_zarr(path, mode='w', zarr_format=3, consolidated=True)
+    #AppleDouble files (._*) written by macOS on exFAT for the extended attributes: one cluster (1 MiB) each
+    for dirpath, dirnames, filenames in os.walk(path):
+        for filename in filenames:
+            if(filename.startswith('._')):
+                os.remove(os.path.join(dirpath, filename))
 
 def read_tapioca_datasets(model_path, variables, **kwargs):
     '''

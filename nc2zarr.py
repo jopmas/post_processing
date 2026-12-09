@@ -9,7 +9,7 @@ and types, so ``xr.open_zarr("<name>.zarr")`` gives the same dataset as ``xr.ope
 The stores are Zarr v3 with sharding: one chunk per time step for the mesh fields (data (time, z, x)), so a frame
 reads only its step, and several chunks per file (shard). The SSDs are exFAT with clusters of 1 MiB: a store with one
 file per chunk (as the Zarr v2 stores of Mandyoc) would waste up to 1 MiB per file. Compression: zstd (Blosc) with
-shuffle.
+shuffle. The AppleDouble files (._*) that macOS writes in the stores on exFAT are removed.
 
 After writing a store, every variable is compared with the .nc file (same values, NaN included). A store that does
 not match is removed. With ``--remove-nc`` the .nc file is removed after the store is checked.
@@ -32,6 +32,7 @@ import xarray as xr
 import warnings
 import zarr
 warnings.filterwarnings('ignore', message='Consolidated metadata')
+warnings.filterwarnings('ignore', message='Object at .* is not recognized as a component of a Zarr hierarchy')
 from zarr.codecs import BloscCodec
 
 MAX_SHARD_BYTES = 512 * 2**20
@@ -117,6 +118,15 @@ def attributes(nc_var, zarr_var):
     return attrs
 
 
+def remove_apple_double(store):
+    '''Remove the AppleDouble files (._*) that macOS writes in the stores on exFAT for the extended attributes (e.g.
+    com.apple.provenance): each one takes a cluster (1 MiB on the SSDs) and zarr warns about them'''
+    for dp, dn, fn in os.walk(store):
+        for f in fn:
+            if f.startswith('._'):
+                os.remove(os.path.join(dp, f))
+
+
 def remove(nc_path):
     '''Remove the .nc file and its AppleDouble file (._<name>.nc, created by macOS on exFAT)'''
     os.remove(nc_path)
@@ -191,6 +201,7 @@ def convert(nc_path, remove_nc=False):
         if not ok:
             raise ValueError('the store does not match the .nc file')
         os.rename(tmp_path, zarr_path)
+        remove_apple_double(zarr_path)
     except Exception as error:
         print(f'  FAILED {nc_path}: {error}', flush=True)
         if os.path.exists(tmp_path):
