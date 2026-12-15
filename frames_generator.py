@@ -206,7 +206,19 @@ plot_colorbar = True
 h_air = 40.0
 
 start = 0
-end = int(open_tapioca(model_path, "strain").time.size)
+#The stores can have different numbers of time steps (e.g. conversion to zarr unfinished for some of them):
+#only the steps present in all the stores used by the frames are plotted
+stores_used = ['strain', 'density', 'temperature']
+if('lithology' in properties):
+    stores_used.append('lithology')
+if(plot_melt):
+    stores_used += ['Phi', 'dPhi']
+stores_used += [{'radiogenic_heat': 'heat', 'temperature_anomaly': 'temperature'}.get(prop, prop) for prop in properties if prop != 'lithology']
+stores_used = [name for name in dict.fromkeys(stores_used) if tapioca_exists(model_path, name)]
+sizes_stores = {name: int(open_tapioca(model_path, name).time.size) for name in stores_used}
+end = min(sizes_stores.values())
+if(len(set(sizes_stores.values())) > 1):
+    print(f"Warning: stores with different numbers of time steps {sizes_stores}; plotting only the first {end}.")
 step = 1
 
 make_videos = True
@@ -381,7 +393,7 @@ def plot_lithology_frame(axs, i):
 
 with pymp.Parallel() as p:
     # for i in p.range(start, end-step, step):
-    for chunk_start in p.range(start, end, chunk_size):
+    for chunk_start in p.range(start, end-1, chunk_size):
         if('lithology' in properties):
             lithology = open_tapioca(model_path, "lithology", cache=False)["lithology"]
             strain = open_tapioca(model_path, "strain", cache=False)["strain"]
