@@ -5,6 +5,19 @@ import os
 import gc
 import sys
 import argparse
+
+#3D models (stores with a y dimension) are plotted by frames_generator_3d.py, with the same command line. This is
+#done before importing pymp, whose manager process would be left behind by os.execv
+path_to_3d = os.path.dirname(os.path.abspath(__file__))
+sys.path.append(path_to_3d)
+from functions.mandyocIO import open_tapioca, tapioca_exists
+if(tapioca_exists(os.getcwd(), "density")):
+    with open_tapioca(os.getcwd(), "density") as mesh:
+        is_3d = "y" in mesh.dims
+    if(is_3d):
+        print("3D model: running frames_generator_3d.py", flush=True)
+        os.execv(sys.executable, [sys.executable, os.path.join(path_to_3d, 'frames_generator_3d.py')] + sys.argv[1:])
+
 import multiprocessing #needed to run pymp in mac
 import psutil
 multiprocessing.set_start_method('fork') #needed to run pymp in mac 
@@ -34,16 +47,6 @@ sys.path.append(os.path.abspath(path_to_functions))
 if '' in sys.path:
     sys.path.remove('')
 from functions.mandyocIO import change_dataset, plot_property, plot_strain_legend, get_lithology_colors, read_tapioca_datasets, get_layer_roles, COLOR_SED, get_layers_legend, layers_legend_layout, plot_layers_legend, open_tapioca, tapioca_exists
-
-####################################################################################################################################
-#3D models (stores with a y dimension) are plotted by frames_generator_3d.py, with the same command line
-if(tapioca_exists(os.getcwd(), "density")):
-    with open_tapioca(os.getcwd(), "density") as mesh:
-        is_3d = "y" in mesh.dims
-    if(is_3d):
-        print("3D model: running frames_generator_3d.py", flush=True)
-        script_3d = os.path.join(path_to_functions, 'frames_generator_3d.py')
-        os.execv(sys.executable, [sys.executable, script_3d] + sys.argv[1:])
 
 ####################################################################################################################################
 #Options of the command line: the settings below are used for the options that are not given

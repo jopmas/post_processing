@@ -22,10 +22,10 @@ converted to Zarr stores by `nc2zarr.py` (`<name>.nc` -> `<name>.zarr`).
   with `plot_property` (one set of frames, video and gif per property). `plot_melt = 'auto'` plots the melt only if
   the model has it. The options `--prop`, `--plot-melt`/`--no-plot-melt`, `--xlims` and `--ylims` override the
   settings of the script (`--help`).
-- `frames_generator_3d.py`: frames, video and gif of 3D models (`(time, z, y, x)` stores): x-z cross-sections
-  (`--y`) of the lithology with strain and isotherms, topography (`surface.zarr`) and map views at `--depth`.
-  `--xlims` and `--ylims` as in `frames_generator.py`, which runs this script for 3D models (other options are
-  ignored).
+- `frames_generator_3d.py`: frames, video and gif of 3D models (`(time, z, y, x)` stores). Default `--view block`:
+  the 3D domain in the view of panel (a) of `numerical_setup.png` of tapioca (`--elev`, `--azim`), with the layers on
+  its faces, the top of the lithospheric mantle and the weak seed seen through the crust. `--view sections`: x-z
+  cross-sections (`--y`), topography and map views (`--depth`). `frames_generator.py` runs it for 3D models.
 - `plot_evol.py`: the frames of `frames_generator.py` (same plotting and the same command line options, plus
   `--n-snapshots`, 5 by default) of equally spaced steps from the first to the last one, stacked in one figure per
   property: `_output/<model>_evol_<prop>[_MeltFrac].png`.
