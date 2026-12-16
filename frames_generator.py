@@ -36,6 +36,16 @@ if '' in sys.path:
 from functions.mandyocIO import change_dataset, plot_property, plot_strain_legend, get_lithology_colors, read_tapioca_datasets, get_layer_roles, COLOR_SED, get_layers_legend, layers_legend_layout, plot_layers_legend, open_tapioca, tapioca_exists
 
 ####################################################################################################################################
+#3D models (stores with a y dimension) are plotted by frames_generator_3d.py, with the same command line
+if(tapioca_exists(os.getcwd(), "density")):
+    with open_tapioca(os.getcwd(), "density") as mesh:
+        is_3d = "y" in mesh.dims
+    if(is_3d):
+        print("3D model: running frames_generator_3d.py", flush=True)
+        script_3d = os.path.join(path_to_functions, 'frames_generator_3d.py')
+        os.execv(sys.executable, [sys.executable, script_3d] + sys.argv[1:])
+
+####################################################################################################################################
 #Options of the command line: the settings below are used for the options that are not given
 #e.g. python frames_generator.py --prop lithology temperature --plot-melt --xlims 600 1200 --ylims -150 40
 PROPERTIES = ['lithology', 'density', 'radiogenic_heat', 'pressure', 'strain', 'strain_rate', 'temperature',
