@@ -42,6 +42,8 @@ parser.add_argument('--y', nargs='+', type=float, metavar='Y', help="y of the cr
 parser.add_argument('--depth', nargs='+', type=float, metavar='D', help="depths of the map views [km], below the initial surface (default: map_depths of the script)")
 parser.add_argument('--xlims', nargs=2, type=float, metavar=('XMIN', 'XMAX'), help="horizontal limits [km] (default: the whole model)")
 parser.add_argument('--ylims', nargs=2, type=float, metavar=('ZMIN', 'ZMAX'), help="vertical limits of the cross-sections [km], 0 at the initial surface (default: the whole model)")
+parser.add_argument('--n-snapshots', type=int, default=None, metavar='N', help="plot only N equally spaced steps from the first to the last one, without video or gif (default: all the steps)")
+parser.add_argument('--frames-dir', default='_output', metavar='DIR', help="folder of the frames (default: _output)")
 args, ignored = parser.parse_known_args() #frames_generator.py passes its command line to this script
 if(ignored):
     print(f"Warning: options not available for 3D models, ignored: {' '.join(ignored)}")
@@ -51,6 +53,7 @@ model_name = model_path.split('/')[-1]
 print(f"Model name: {model_name}\n")
 print(f"Model path: {model_path}\n")
 os.makedirs('_output', exist_ok=True)
+os.makedirs(args.frames_dir, exist_ok=True)
 
 map_depths = [32.5, 80.0] #km: middle of the lower crust and lithospheric mantle
 isotherms = [550, 700, 800, 1300] #oC
@@ -282,20 +285,21 @@ def plot_block(ax, lithology, strain, temperature):
     for axis in (ax.xaxis, ax.yaxis, ax.zaxis):
         axis.pane.set_alpha(0.0)
 
-def block_worker(i):
+def block_worker(i, legend=True):
     fields = {}
     for name in ['lithology', 'strain', 'density', 'temperature']:
         with open_tapioca(model_path, name, cache=False) as dataset:
             fields[name] = dataset[name].isel(time=i).load()
     strain = fields['strain'].where(fields['density'] >= 1200.0, 0.0)
-    height = 7.6 + layers_legend_height
+    legend_height = layers_legend_height if legend else 0.0
+    height = 7.6 + legend_height
     fig = plt.figure(figsize=(fig_width * 0.75, height))
-    ax = fig.add_axes([0.02, layers_legend_height / height, 0.94, 7.4 / height], projection='3d')
+    ax = fig.add_axes([0.02, legend_height / height, 0.94, 7.4 / height], projection='3d')
     plot_block(ax, fields['lithology'], strain, fields['temperature'])
     fig.text(0.5, 1.0 - 0.4 / height, f'{model_name}      Time = {float(times[i]):.2f} Myr', ha='center', fontsize=16)
-    if(len(layers_legend) > 0):
+    if(legend and len(layers_legend) > 0):
         plot_layers_legend(fig, layers_legend, block_legend_ncol, loc='lower center')
-    fig.savefig(f"_output/{model_name}_3d_{int(steps[i]):06d}.{fig_format}", dpi=150)
+    fig.savefig(f"{args.frames_dir}/{model_name}_3d_{int(steps[i]):06d}.{fig_format}", dpi=150)
     plt.close(fig)
 
 def worker(i):
@@ -355,17 +359,26 @@ def worker(i):
     if(len(layers_legend) > 0):
         plot_layers_legend(fig, layers_legend, layers_legend_ncol, loc='lower center')
 
-    fig.savefig(f"_output/{model_name}_3d_{int(steps[i]):06d}.{fig_format}", dpi=150)
+    fig.savefig(f"{args.frames_dir}/{model_name}_3d_{int(steps[i]):06d}.{fig_format}", dpi=150)
     plt.close(fig)
 
-print(f"Generating {end} frames...")
+idxs = list(range(end))
+if(args.n_snapshots is not None): #equally spaced steps, as plot_evol.py
+    idxs = np.unique(np.round(np.linspace(0, end - 1, args.n_snapshots)).astype(int)).tolist()
+    make_videos = make_gifs = False
+print(f"Generating {len(idxs)} frames...")
 #one frame at a time (a few seconds each)
-for i in range(end):
-    (block_worker if args.view == 'block' else worker)(i)
+for i in idxs:
+    if(args.view == 'block'):
+        block_worker(i, legend=args.n_snapshots is None or i == idxs[-1]) #evolution: the legend only in the last frame
+    else:
+        worker(i)
 print("Done!")
 
 ##########################################################################################################################################################################
-if(end < 2):
+if(args.n_snapshots is not None):
+    pass
+elif(end < 2):
     print("Only one time step: no video or gif (the frame is in _output).")
 else:
     videoname = f'{model_path}/_output/{model_name}_3d'

@@ -57,6 +57,37 @@ print(f"Output path: {output_path}\n")
 if not os.path.isdir(output_path):
     os.makedirs(output_path)
 
+#The dimensions of the model are identified from the stores: 3D models (dims (time, z, y, x)) are plotted in the view of
+#frames_generator_3d.py (3D block, same camera) and stacked in one figure (only 'lithology')
+with open_tapioca(model_path, "density") as mesh:
+    is_3d = "y" in mesh.dims
+if(is_3d):
+    import shutil
+    import tempfile
+    import subprocess
+    from PIL import Image
+    if(args.prop is not None and 'lithology' not in args.prop):
+        sys.exit("3D model: only 'lithology' is plotted (3D block of frames_generator_3d.py).")
+    if(args.prop is not None and len(args.prop) > 1 or args.xlims is not None or args.ylims is not None or args.plot_melt):
+        print("Warning: 3D model, only 'lithology' is plotted and --xlims, --ylims and --plot-melt are ignored.")
+    n_3d = args.n_snapshots if args.n_snapshots is not None else 5
+    frames_dir = tempfile.mkdtemp(prefix=f"{model_name}_evol_", dir=output_path)
+    try:
+        subprocess.run([sys.executable, os.path.join(path_to_functions, 'frames_generator_3d.py'), '--n-snapshots', str(n_3d),
+                        '--frames-dir', frames_dir], check=True)
+        frames = [Image.open(f"{frames_dir}/{name}").convert('RGB') for name in sorted(os.listdir(frames_dir))]
+        evol = Image.new('RGB', (max(f.width for f in frames), sum(f.height for f in frames)), 'white')
+        top = 0
+        for frame in frames:
+            evol.paste(frame, (0, top))
+            top += frame.height
+        figname = f"{model_name}_evol_lithology.png"
+        evol.save(f"{output_path}/{figname}")
+        print(f"\tSaved {output_path}/{figname}")
+    finally:
+        shutil.rmtree(frames_dir, ignore_errors=True)
+    sys.exit(0)
+
 n_snapshots = 5 #equally spaced steps from the first to the last one
 if(args.n_snapshots is not None):
     n_snapshots = args.n_snapshots

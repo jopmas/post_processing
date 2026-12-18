@@ -29,6 +29,9 @@ converted to Zarr stores by `nc2zarr.py` (`<name>.nc` -> `<name>.zarr`).
 - `plot_evol.py`: the frames of `frames_generator.py` (same plotting and the same command line options, plus
   `--n-snapshots`, 5 by default) of equally spaced steps from the first to the last one, stacked in one figure per
   property: `_output/<model>_evol_<prop>[_MeltFrac].png`.
+  3D models (dims `(time, z, y, x)`, detected from `density.zarr`) are plotted in the 3D block view of
+  `frames_generator_3d.py` (`--n-snapshots`, `--frames-dir`), only `lithology`, with the legend of the layers in the last
+  snapshot: `_output/<model>_evol_lithology.png`.
 - `plot_evol_txt.py`: as `plot_evol.py`, but from the `.txt` files of Mandyoc, to follow a scenario while it runs
   (no `.zarr` stores). The files can be in the folder of the scenario or in the folders of `0_organize_outputs.sh`
   (`density/`, `lithos/`, ...); the lithology comes from `litho_<step>_<rank>.txt` (`ix iz code` on the 5 times finer
