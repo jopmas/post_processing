@@ -102,7 +102,7 @@ def plot_flowchart(ax=None, parallel=False, propagator=None):
     ax.text(8.75, 7.08, "fast impedance-matched water, receivers on the seafloor",
             ha="center", va="center", fontsize=8)  # fmt: skip
     _arrow(ax, (7.8, 9.1), (8.75, 7.8))
-    _box(ax, 8.75, 5.75, 6.1, 1.1, f"_output/{prefix}_zoom_<window>.zarr",
+    _box(ax, 8.75, 5.75, 6.1, 1.1, f"_output/{prefix}_zoom_<window>.nc",
          "exists, with the same parameters?", "cache")  # fmt: skip
     _arrow(ax, (8.75, 6.8), (8.75, 6.3))
     _box(ax, 7.6, 3.85, 3.8, 1.75, "Exploding reflector",
@@ -110,10 +110,10 @@ def plot_flowchart(ax=None, parallel=False, propagator=None):
          "fd")  # fmt: skip
     _arrow(ax, (7.6, 5.2), (7.6, 4.725), "no", (0.1, 0))
     _box(ax, 7.6, 1.95, 3.8, 1.55, "Reverse-time migration",
-         "traces reversed in time,\nsmoothed model, Laplacian\n→ depth image; save .zarr",
+         "traces reversed in time,\nsmoothed model, Laplacian\n→ depth image; save .nc",
          "fd")  # fmt: skip
     _arrow(ax, (7.6, 2.975), (7.6, 2.725))
-    _box(ax, 10.7, 3.85, 2.2, 1.2, "Load .zarr", "skip the\nsimulations", "cache")
+    _box(ax, 10.7, 3.85, 2.2, 1.2, "Load .nc", "skip the\nsimulations", "cache")
     _arrow(ax, (10.3, 5.2), (10.7, 4.45), "yes", (0.12, 0))
 
     # Display and outputs (trunk)

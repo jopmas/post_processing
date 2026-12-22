@@ -116,11 +116,11 @@ Saved in the `_output` folder of the scenario:
 | `seismic_section_convolutional_windows.png` | 4 s zooms of the convolutional section (`CANDIDATES`). |
 | `seismic_section_zoom_<window>_sections.png` | Lithology, unmigrated, migrated and convolutional sections of the zoom, in TWT. |
 | `seismic_section_zoom_<window>_final.png` | Lithology of the whole window (depth) and Vp, RTM and convolutional sections of the zoom. |
-| `seismic_section_zoom_<window>.zarr` | Results of the zoom (see below). |
+| `seismic_section_zoom_<window>.nc` | Results of the zoom (see below). |
 
-## Results of the zoom (`seismic_section_zoom_<window>.zarr`)
+## Results of the zoom (`seismic_section_zoom_<window>.nc`)
 
-The results of the tremelique simulations are saved in a Zarr store, readable with `xarray.open_zarr`:
+The results of the tremelique simulations are saved in a NetCDF-4 file (deflate and shuffle), readable with `xarray.open_dataset`:
 
 | Variable | Dims | Content |
 | --- | --- | --- |
@@ -152,7 +152,7 @@ serial version, bit by bit.
 
 The number of threads is numba's (all the cores by default; change it with `numba.set_num_threads` or the
 `NUMBA_NUM_THREADS` environment variable). The outputs have the prefix `seismic_section_parallel_` (figures and
-`seismic_section_parallel_zoom_<window>.zarr`), so they do not overwrite those of the serial version.
+`seismic_section_parallel_zoom_<window>.nc`), so they do not overwrite those of the serial version.
 
 `functions/tremelique_parallel.py` also has `ParallelAcoustic`, a drop-in replacement for `tremelique.Acoustic`
 (same arguments, HDF5 cache, `snapshot` and `animate`) for other uses of tremelique:
@@ -192,7 +192,7 @@ two simulations take 0.7 min with Devito and 2.3 min with tremelique (12 cores).
 Install it in the `tapioca` environment with `pip install devito`. On macOS, Apple's clang does not find OpenMP by
 itself: `functions/devito_propagator.py` sets `CFLAGS` and `LDFLAGS` to the `include` and `lib` folders of the
 environment (conda's `llvm-openmp`) when they are not set. The code is compiled on the first run and cached. The
-outputs of Devito have `_devito` in their names (e.g. `seismic_section_parallel_zoom_750-900km_devito.zarr`), so they
+outputs of Devito have `_devito` in their names (e.g. `seismic_section_parallel_zoom_750-900km_devito.nc`), so they
 do not overwrite those of tremelique; the caches of tremelique made before stay valid.
 
 ## Limitations

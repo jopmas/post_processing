@@ -64,7 +64,7 @@ from functions.mandyocIO import (  # noqa: E402
     get_layer_roles,
     get_lithology_colors,
     open_tapioca,
-    write_zarr,
+    write_netcdf,
 )
 from functions.seismic_section_flowchart import plot_flowchart  # noqa: E402
 
@@ -953,15 +953,15 @@ def reverse_time_migration(data, dt):
 # The two tremelique runs above take most of the time of this notebook
 # (minutes to an hour, depending on the zoom): every time step updates every
 # cell of the grid, thousands of times, twice. Their results are saved in
-# `_output/seismic_section_zoom_<window>.zarr` (Zarr, readable with
-# `xarray.open_zarr`), together with the parameters that produced them.
+# `_output/seismic_section_zoom_<window>.nc` (NetCDF-4, readable with
+# `xarray.open_dataset`), together with the parameters that produced them.
 # When the notebook runs again with the **same parameters**, the file is
 # loaded instead; if any parameter changed, the simulations run again and
 # the file is overwritten. Set `RERUN = True` to force the simulations.
 
 # %%
 RERUN = False
-ZOOM_FILE = OUTPUT / f"seismic_section_zoom_{ZOOM_TAG}.zarr"
+ZOOM_FILE = OUTPUT / f"seismic_section_zoom_{ZOOM_TAG}.nc"
 # Everything that changes the zoom results
 PARAMETERS = json.dumps(dict(
     TIME=TIME, SEED=SEED, SMOOTH=SMOOTH, ALPHA=ALPHA, DVPDT=DVPDT,
@@ -976,7 +976,7 @@ PARAMETERS = json.dumps(dict(
 
 cached = None
 if ZOOM_FILE.exists() and not RERUN:
-    cached = xr.open_zarr(ZOOM_FILE).load()
+    cached = xr.load_dataset(ZOOM_FILE, engine='h5netcdf')
     if cached.attrs.get("parameters") != PARAMETERS:
         print(f"{ZOOM_FILE.name}: parameters changed, running the simulations again")
         cached = None
@@ -1037,7 +1037,7 @@ if cached is None:  # save the processed results of the zoom
         attrs={"dt": dt, "F_CUT": F_CUT, "parameters": PARAMETERS,
                "scenario": str(DATA), "model_time_Myr": float(lith.time)},
     )
-    write_zarr(zoom_dataset, str(ZOOM_FILE))
+    write_netcdf(zoom_dataset, ZOOM_FILE)
     print(f"saved {ZOOM_FILE}")
 tlim = (ZOOM_T0, ZOOM_T0 + ZOOM_TLEN)
 

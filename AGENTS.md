@@ -70,8 +70,7 @@ converted to Zarr stores by `nc2zarr.py` (`<name>.nc` -> `<name>.zarr`).
 ## Data conventions (tapioca files)
 
 - The scripts read `<name>.zarr` with `open_tapioca(model_path, name)` of `functions/mandyocIO.py` (`<name>.nc` if
-  there is no store) and write their outputs (`_track_xzPT_all_steps.zarr`, `_gz_evolution.zarr`, the zoom of the
-  seismic sections) with `write_zarr`. The stores have the names, dimensions, attributes and types of the `.nc`
+  there is no store) and write their outputs (`_track_xzPT_all_steps.zarr`, `_gz_evolution.zarr`) with `write_zarr`; the zoom of the seismic sections is a NetCDF-4 file (`write_netcdf`). The stores have the names, dimensions, attributes and types of the `.nc`
   files of tapioca. Never call `xr.open_dataset("<name>.nc")` directly. `plot_evol_txt.py` reads the `.txt` files.
 
 - Mesh fields (`<var>.zarr`): data with dims `(time, z, x)`, `x` from 0 to Lx and `z` from -Lz to 0 [m], so the first

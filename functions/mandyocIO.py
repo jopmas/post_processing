@@ -1039,6 +1039,23 @@ def write_zarr(dataset, path):
             if(filename.startswith('._')):
                 os.remove(os.path.join(dirpath, filename))
 
+def write_netcdf(dataset, path):
+    '''
+    Write a dataset (e.g. the zoom of the seismic sections) as a NetCDF-4 file with deflate (level 7) and shuffle,
+    replacing the file if it exists.
+
+    Parameters
+    ----------
+    dataset: :class:`xarray.Dataset`
+
+    path: str or :class:`pathlib.Path`
+        Path of the file (<name>.nc).
+    '''
+    if(os.path.isfile(path)):
+        os.remove(path)
+    encoding = {name: {'zlib': True, 'complevel': 7, 'shuffle': True} for name in dataset.data_vars}
+    dataset.to_netcdf(path, engine='h5netcdf', encoding=encoding)
+
 def read_tapioca_datasets(model_path, variables, **kwargs):
     '''
     Read and merge the Zarr stores of the given variables (created from the .nc files of tapioca by nc2zarr.py, or
