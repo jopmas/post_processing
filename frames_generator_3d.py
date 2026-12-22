@@ -63,7 +63,7 @@ sediment_layers = True #each sediment layer with its own color (see frames_gener
 make_videos = True
 make_gifs = True
 fig_format = 'jpeg'
-fps = 24
+fps = None #frames per second of the video; None: videos of about 8 s, at most 24 frames per second
 
 if(args.depth is not None):
     map_depths = list(args.depth)
@@ -376,6 +376,8 @@ for i in idxs:
 print("Done!")
 
 ##########################################################################################################################################################################
+if(fps is None):
+    fps = min(24, max(1, round(end / 8)))
 if(args.n_snapshots is not None):
     pass
 elif(end < 2):
